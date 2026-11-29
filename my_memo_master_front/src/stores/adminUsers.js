@@ -11,6 +11,7 @@ export const useAdminUserStore = defineStore('adminUsers', {
     page: 1,
     limit: 20,
     loading: false,
+    registeredCount: null,
   }),
   getters: {
     pageCount: (state) => Math.max(1, Math.ceil(state.total / state.limit)),
@@ -41,6 +42,28 @@ export const useAdminUserStore = defineStore('adminUsers', {
         return false
       } finally {
         this.loading = false
+      }
+    },
+
+    /**
+     * Compte les inscrits de la plateforme (tous les comptes, désactivés compris).
+     *
+     * @returns {Promise<boolean>} true si le compteur est chargé.
+     */
+    async fetchRegisteredCount() {
+      // CHOIX: total d'une recherche sans filtre (une seule ligne demandée) plutôt qu'un nouvel endpoint
+      // RAISON: l'API renvoie déjà ce total ; il reste indépendant des filtres de la liste des comptes
+      try {
+        const resp = await api.get('users', { limit: 1 })
+        if (resp?.status !== 200) {
+          notif.notify(resp?.data?.message || "Erreur lors du comptage des inscrits.", 'error')
+          return false
+        }
+        this.registeredCount = resp.data.data.total
+        return true
+      } catch (error) {
+        notif.notify(`Une erreur est survenue : ${error}`, 'error')
+        return false
       }
     },
 

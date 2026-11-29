@@ -88,6 +88,35 @@ describe('useAdminUserStore', () => {
     })
   })
 
+  describe('fetchRegisteredCount', () => {
+    it('200 — retient le total sans toucher à la liste chargée', async () => {
+      mockGet.mockResolvedValueOnce({ status: 200, data: { data: PAGE } })
+      const store = useAdminUserStore()
+      expect(await store.fetchRegisteredCount()).toBe(true)
+      expect(mockGet).toHaveBeenCalledWith('users', { limit: 1 })
+      expect(store.registeredCount).toBe(45)
+      expect(store.users).toEqual([])
+      expect(store.total).toBe(0)
+    })
+
+    it('refus ou réponse absente — message notifié, compteur inconnu', async () => {
+      const store = useAdminUserStore()
+      mockGet.mockResolvedValueOnce({ status: 403, data: { message: 'Accès refusé.' } })
+      expect(await store.fetchRegisteredCount()).toBe(false)
+      expect(mockNotify).toHaveBeenLastCalledWith('Accès refusé.', 'error')
+      mockGet.mockResolvedValueOnce(undefined)
+      expect(await store.fetchRegisteredCount()).toBe(false)
+      expect(mockNotify).toHaveBeenLastCalledWith('Erreur lors du comptage des inscrits.', 'error')
+      expect(store.registeredCount).toBeNull()
+    })
+
+    it('exception — notifiée', async () => {
+      mockGet.mockRejectedValueOnce(new Error('boom'))
+      expect(await useAdminUserStore().fetchRegisteredCount()).toBe(false)
+      expect(mockNotify).toHaveBeenCalledWith('Une erreur est survenue : Error: boom', 'error')
+    })
+  })
+
   describe('setRole', () => {
     it('200 — met à jour le rôle du compte déjà chargé et notifie', async () => {
       mockPut.mockResolvedValueOnce({ status: 200, data: { message: 'ok' } })

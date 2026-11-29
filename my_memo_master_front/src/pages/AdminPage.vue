@@ -5,6 +5,11 @@
       <p class="text-sm text-gray-500">Rôles, comptes, journal d’audit et sauvegardes de toute la plateforme. Les établissements se gèrent dans l’onglet « Plateforme » de la page Classe.</p>
     </div>
 
+    <div class="w-fit rounded-2xl border-2 border-gray bg-white px-4 py-3 shadow-sm" role="status">
+      <p class="text-2xl font-bold text-dark">{{ userStore.registeredCount ?? '—' }}</p>
+      <p class="text-sm text-dark/70">{{ plural(userStore.registeredCount ?? 0, 'utilisateur inscrit', 'utilisateurs inscrits') }}</p>
+    </div>
+
     <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Sections d’administration">
       <button v-for="s in sections" :key="s.key" type="button" :aria-pressed="activeSection === s.key"
         @click="activeSection = s.key"
@@ -26,8 +31,10 @@
 <script setup>
 // Administration plateforme (rôle 1 uniquement — garde du routeur) : rôles, comptes, journal d'audit global, sauvegardes,
 // liens badges ↔ matières.
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { provideConfirmAction } from '@/composables/useConfirmAction'
+import { useAdminUserStore } from '@/stores/adminUsers'
+import { plural } from '@/helpers/plural'
 import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import AdminRolesPanel from '@/components/admin/AdminRolesPanel.vue'
 import AdminAccountsPanel from '@/components/admin/AdminAccountsPanel.vue'
@@ -43,6 +50,9 @@ const sections = [
   { key: 'badges', label: 'Badges' },
 ]
 const activeSection = ref('roles')
+
+const userStore = useAdminUserStore()
+onMounted(() => userStore.fetchRegisteredCount())
 
 const { confirmModal, closeConfirmModal, runConfirmedAction } = provideConfirmAction()
 </script>
