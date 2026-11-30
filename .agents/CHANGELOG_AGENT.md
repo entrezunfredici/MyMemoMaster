@@ -14110,3 +14110,9 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Hypothèses** : « inscrit » = tout compte en base (désactivés et e-mails non validés compris). Aucun changement d'API : total de `GET /users?limit=1`.
 **Vérifié** : tests `adminUsers.store` + `AdminPanels` (63), ESLint, `audit:colors`, `audit:tailwind`, `audit:a11y`, Playwright `pages.spec.js` sur `/admin` (état vide, compteur non chargé).
 **Dette** : pas de détail (actifs, vérifiés, évolution) ; affichage du nombre non vérifié visuellement ni par un test de page.
+
+## [2026-11-29] [FIX] robots.txt non servi par le front
+
+- Déplacé : `my_memo_master_front/robots.txt` → `my_memo_master_front/public/robots.txt` (contenu inchangé : `Disallow: /`).
+- Cause : Vite ne copie que `public/` dans `dist/` ; nginx renvoyait `index.html` sur `/robots.txt`.
+- Dette : l'indexation reste entièrement bloquée (robots.txt et `noindex` dans `index.html`), à revoir si des pages publiques doivent être référencées.
