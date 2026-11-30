@@ -5701,3 +5701,10 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : un bouton « Désactiver le mode zen » apparaît dans le menu principal (nav desktop, feuille « Plus » mobile) uniquement quand le mode zen est actif ; il écrit `zenMode: false` via `badgesStore.updateSettings`.
 **Alternative écartée** : un lien permanent vers les badges dans le menu (contredit l'esprit du mode zen, qui masque tout) ; ajouter le réglage dans la page Réglages (n'élimine pas le problème de découvrabilité).
 **Conséquences** : le menu dépend du store `badges` pour son état zen.
+
+## [2026-11-30] W-02 : notes saisies ou produites dans l'application, sans ENT
+
+**Contexte** : W-02 visait un connecteur ENT. L'utilisateur l'écarte pour l'instant.
+**Décision** : fonction optionnelle par établissement, limitée aux notes et à la moyenne personnelle ; sources : évaluation sur série d'exercices ou saisie par l'enseignant ; visibles par l'étudiant, son enseignant et son établissement ; export JSON par l'établissement. Proposé, à valider : établissement responsable du traitement, MyMemoMaster sous-traitant ; évaluation distincte de la révision ; correction des questions ouvertes par Mistral conservée (jamais les notes ni l'identité), note validée par l'enseignant ; qualification AI Act à confirmer.
+**Alternative écartée** : connecteur ENT (reporté) ; vie scolaire et accès parents (hors V1) ; réutilisation directe de `TestResult` comme note (réponses non conservées, alimente la gamification).
+**Conséquences** : rattachement à un établissement et mode évaluation à créer ; failles d'accès existantes à corriger avant ; W-02.02 à W-02.06 à redéfinir et rechiffrer.
