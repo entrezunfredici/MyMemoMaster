@@ -59,7 +59,7 @@ class PlanningService {
 
     const boxes = await LeitnerBox.findAll({
       where: { idSystem: systemIds },
-      attributes: ['idBox', 'idSystem']
+      attributes: ['idBox', 'idSystem', 'level', 'intervall']
     })
     const boxIds = boxes.map((b) => b.idBox)
     return { systemIds, boxIds, systems, boxes }

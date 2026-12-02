@@ -52,7 +52,7 @@ export const usePlanningStore = defineStore('planning', () => {
     const pad = (n) => String(n).padStart(2, '0')
     const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
     const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`
-    return request(() => api.get('planning/proposals', { date, time }), 'Erreur lors de la proposition des séances.')
+    return request(() => api.get('planning/proposals', { date, time }), 'Erreur lors du calcul du plan de révision.')
   }
 
   return { priorities, load, fetchPriorities, fetchLoad, fetchPreferences, savePreferences, fetchProposals }

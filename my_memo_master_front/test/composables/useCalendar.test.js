@@ -6,6 +6,7 @@ import { useCalendarEventStore } from '@/stores/calendarEvents'
 import { useRevisionSessionStore } from '@/stores/revisionSessions'
 import { useDeadlineStore } from '@/stores/deadlines'
 import { usePlanningStore } from '@/stores/planning'
+import { useHolidayStore } from '@/stores/holidays'
 
 vi.mock('@/helpers/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() } }))
 
@@ -177,6 +178,35 @@ describe('useCalendar', () => {
       expect(c.isWeekend(2026, 5, 6)).toBe(true) // samedi 6 juin 2026
       expect(c.isWeekend(2026, 5, 7)).toBe(true) // dimanche
       expect(c.isWeekend(2026, 5, 8)).toBe(false) // lundi
+    })
+  })
+
+  describe('vacances', () => {
+    const noel = { label: 'Noël', startDate: '2026-12-19', endDate: '2027-01-03' }
+
+    it('couvre les bornes incluses et traverse le changement d’année (mois interne à partir de 0)', () => {
+      withStores()
+      useHolidayStore().periods = [noel]
+      const c = useCalendar()
+      expect(c.isHoliday(2026, 11, 18)).toBe(false) // veille
+      expect(c.isHoliday(2026, 11, 19)).toBe(true) // premier jour
+      expect(c.isHoliday(2026, 11, 31)).toBe(true)
+      expect(c.isHoliday(2027, 0, 3)).toBe(true) // dernier jour
+      expect(c.isHoliday(2027, 0, 4)).toBe(false) // reprise
+      expect(c.holidayOn(2026, 11, 25)).toEqual(noel)
+    })
+
+    it('sans vacances : aucun jour concerné', () => {
+      withStores()
+      expect(useCalendar().isHoliday(2026, 11, 25)).toBe(false)
+    })
+
+    it('load récupère les vacances de l’utilisateur', async () => {
+      withStores()
+      const holidays = useHolidayStore()
+      holidays.fetchMine = vi.fn().mockResolvedValue(true)
+      await useCalendar().load()
+      expect(holidays.fetchMine).toHaveBeenCalled()
     })
   })
 })

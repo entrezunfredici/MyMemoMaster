@@ -241,6 +241,70 @@ describe("Choix du planning par l'établissement", () => {
   })
 })
 
+describe('Vacances affichées dans le calendrier', () => {
+  const mine = (token) => request(app).get(`${API}/holiday-schedules/mine`).set(auth(token))
+
+  test('élève membre du groupe - voit les vacances de son établissement', async () => {
+    await choose(zoneAId)
+    const studentId = (await db.User.findOne({ where: { email: 'eleve@test.fr' } })).userId
+    await db.ClassGroupUsers.create({ classGroupId: groupId, userId: studentId, role: 'student' })
+
+    const res = await mine(studentToken)
+    expect(res.status).toBe(200)
+    expect(res.body.data).toEqual([
+      { label: 'Noël', startDate: '2026-12-19', endDate: '2027-01-03' },
+      { label: 'Hiver', startDate: '2027-02-13', endDate: '2027-02-28' }
+    ])
+  })
+
+  test('gérant - voit les vacances de son propre établissement', async () => {
+    expect((await mine(adminToken)).body.data).toHaveLength(2)
+  })
+
+  test("gérant d'un autre établissement sans planning - aucune vacance", async () => {
+    expect((await mine(otherToken)).body.data).toEqual([])
+  })
+
+  test('aucun planning choisi - aucune vacance', async () => {
+    await choose(null)
+    expect((await mine(studentToken)).body.data).toEqual([])
+  })
+
+  test('sans authentification - 401', async () => {
+    expect((await request(app).get(`${API}/holiday-schedules/mine`)).status).toBe(401)
+  })
+})
+
+describe('Révisions pendant les vacances', () => {
+  // Les vacances ne concernent que les cours et examens : l'étudiant garde la main sur ses révisions.
+  test('séance de révision posée un jour de vacances - acceptée', async () => {
+    await choose(zoneAId)
+    const res = await request(app)
+      .post(`${API}/revision-sessions`)
+      .set(auth(studentToken))
+      .send({ name: 'Révisions de Noël', date: '2026-12-25', startTime: '10:00', endTime: '11:00' })
+    expect(res.status).toBe(201)
+  })
+
+  test('proposition de séances - les jours de vacances restent proposés', async () => {
+    await choose(zoneAId)
+    const studentId = (await db.User.findOne({ where: { email: 'eleve@test.fr' } })).userId
+    const subject = await db.Subject.create({ name: 'Maths' })
+    const question = await db.Question.create({ statement: 'Q', questionPosition: 0, type: 'text' })
+    const system = await db.LeitnerSystem.create({ name: 'Maths', idUser: studentId, subjectId: subject.subjectId })
+    const box = await db.LeitnerBox.create({ level: 1, intervall: 86400, color: 1, idSystem: system.idSystem })
+    await db.LeitnerCard.create({ idBox: box.idBox, idQuestion: question.idQuestion })
+
+    // Mercredi 23 décembre 2026 : en plein Noël zone A.
+    const res = await request(app)
+      .get(`${API}/planning/proposals`)
+      .set(auth(studentToken))
+      .query({ date: '2026-12-23', time: '08:00' })
+    expect(res.status).toBe(200)
+    expect(res.body.data.proposals.map((p) => p.date)).toContain('2026-12-23')
+  })
+})
+
 describe('Génération des cours pendant les vacances', () => {
   test('aucune vacance - tous les lundis sont générés', async () => {
     await choose(null)

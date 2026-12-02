@@ -1,4 +1,4 @@
-const { Etablissement, ClassGroup, HolidaySchedule } = require('../models/index')
+const { Etablissement, ClassGroup, ClassGroupUsers, HolidaySchedule } = require('../models/index')
 
 // Types d'événements qui ne tombent pas pendant les vacances. Les révisions (RevisionSession) et les
 // événements « autre » ne sont pas concernés.
@@ -67,6 +67,35 @@ class HolidayService {
     const schedule = await HolidaySchedule.findByPk(etab.holidayScheduleId)
     const periods = schedule?.periods || []
     return occurrences.filter((o) => !periods.some((p) => o.date >= p.startDate && o.date <= p.endDate))
+  }
+
+  /**
+   * Périodes de vacances à afficher dans le calendrier d'un utilisateur : celles des établissements de ses
+   * groupes (membre), plus celui qu'il gère. Plusieurs établissements : réunion des périodes, sans doublon.
+   *
+   * @param {number} userId
+   * @returns {Promise<{label: string, startDate: string, endDate: string}[]>} Triées par date de début
+   */
+  async findForUser(userId) {
+    const memberships = await ClassGroupUsers.findAll({ where: { userId }, attributes: ['classGroupId'] })
+    const groups = memberships.length
+      ? await ClassGroup.findAll({ where: { id: memberships.map((m) => m.classGroupId) }, attributes: ['createdBy'] })
+      : []
+    const adminIds = [...new Set([userId, ...groups.map((g) => g.createdBy)])]
+
+    const etabs = await Etablissement.findAll({ where: { adminId: adminIds }, attributes: ['holidayScheduleId'] })
+    const scheduleIds = [...new Set(etabs.map((e) => e.holidayScheduleId).filter(Boolean))]
+    if (scheduleIds.length === 0) return []
+
+    const schedules = await HolidaySchedule.findAll({ where: { id: scheduleIds } })
+    const seen = new Set()
+    return schedules
+      .flatMap((s) => s.periods || [])
+      .filter((p) => {
+        const key = `${p.startDate}|${p.endDate}|${p.label}`
+        return seen.has(key) ? false : seen.add(key)
+      })
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
   }
 
   async _toConfig(etab) {

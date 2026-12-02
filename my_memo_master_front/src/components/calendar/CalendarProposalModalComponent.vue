@@ -4,7 +4,7 @@
       <div class="detail-modal__header">
         <div class="detail-modal__meta">
           <span class="detail-modal__badge detail-modal__badge--revision">Révision</span>
-          <h3 id="proposal-title" class="detail-modal__title">Séances proposées sur 7 jours</h3>
+          <h3 id="proposal-title" class="detail-modal__title">Plan de révision des 7 prochains jours</h3>
         </div>
         <button type="button" class="detail-modal__close" aria-label="Fermer" @click="$emit('close')">
           <XMarkIcon class="size-5" />
@@ -12,7 +12,7 @@
       </div>
 
       <div class="create-form">
-        <p v-if="loading" class="detail-modal__info" role="status">Calcul des propositions…</p>
+        <p v-if="loading" class="detail-modal__info" role="status">Calcul de votre plan de révision…</p>
 
         <template v-else>
           <ul v-if="proposals.length" class="proposal-list">
@@ -27,9 +27,13 @@
               </label>
             </li>
           </ul>
-          <p v-else class="detail-modal__info">Aucune séance à proposer : pas de carte à réviser ou pas de créneau libre.</p>
+          <p v-else class="detail-modal__info">Aucune séance à planifier : pas de carte à réviser ou pas de créneau libre.</p>
           <p v-if="unplacedCards" class="detail-modal__info">
             {{ cardsLabel(unplacedCards) }} sans créneau : élargissez vos disponibilités.
+          </p>
+          <p v-if="deferredCards" class="detail-modal__info">
+            {{ cardsLabel(deferredCards) }} à réviser seront proposées plus tard : le plan regroupe les cartes des
+            matières déjà bien maîtrisées.
           </p>
 
           <details v-if="preferences" class="proposal-prefs">
@@ -80,7 +84,7 @@
 </template>
 
 <script setup>
-// Fenêtre « Proposer mes séances » : propositions à cocher et réglage des disponibilités.
+// Fenêtre « Planifier mes révisions » : plan de révision à cocher et réglage des disponibilités.
 // Rien n'est créé tant que l'étudiant n'a pas validé. Classes issues de calendar.css.
 import { ref, watch } from 'vue'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
@@ -102,6 +106,7 @@ const loading = ref(false)
 const busy = ref(false)
 const proposals = ref([])
 const unplacedCards = ref(0)
+const deferredCards = ref(0) // cartes dues regroupées pour plus tard (matière bien maîtrisée)
 const selected = ref([]) // indices des propositions cochées
 const preferences = ref(null)
 
@@ -113,6 +118,7 @@ async function loadProposals() {
   const data = await planningStore.fetchProposals()
   proposals.value = data?.proposals ?? []
   unplacedCards.value = data?.unplacedCards ?? 0
+  deferredCards.value = data?.deferredCards ?? 0
   selected.value = proposals.value.map((_, index) => index)
 }
 

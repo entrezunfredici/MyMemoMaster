@@ -27,7 +27,8 @@
         class="month-day-cell"
         :class="{
           today: isToday(year, month, day),
-          weekend: isWeekend(year, month, day),
+          // Vacances : même teinte que le week-end
+          weekend: isWeekend(year, month, day) || !!holidayOn(year, month, day),
           selected: isSelected(year, month, day)
         }"
         role="button"
@@ -69,17 +70,23 @@ const props = defineProps({
   trailingDays: { type: Number, required: true },
   isToday: { type: Function, required: true },
   isWeekend: { type: Function, required: true },
+  // (y, m, d) → période de vacances { label, … } ou undefined
+  holidayOn: { type: Function, default: () => undefined },
   isSelected: { type: Function, required: true },
   getEvents: { type: Function, required: true }
 })
 
 defineEmits(['prev-month', 'next-month', 'select-day'])
 
-// « 9 Juin 2026, 3 événements » : le jour est un bouton, son nom annonce ce qu'il contient.
+// « 9 Juin 2026, vacances (Noël), 3 événements » : le jour est un bouton, son nom annonce ce qu'il contient.
+// Les vacances sont aussi dites en texte : la teinte seule ne suffit pas (RGAA 3.1).
 const dayLabel = (day) => {
   const count = props.getEvents(props.year, props.month, day).length
-  const base = `${day} ${MONTHS[props.month]} ${props.year}`
-  return count ? `${base}, ${count} événement${count > 1 ? 's' : ''}` : base
+  const holiday = props.holidayOn(props.year, props.month, day)
+  const parts = [`${day} ${MONTHS[props.month]} ${props.year}`]
+  if (holiday) parts.push(`vacances (${holiday.label})`)
+  if (count) parts.push(`${count} événement${count > 1 ? 's' : ''}`)
+  return parts.join(', ')
 }
 </script>
 

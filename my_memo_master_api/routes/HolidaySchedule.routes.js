@@ -57,6 +57,20 @@ const router = express.Router()
  *         description: Aucun établissement associé.
  */
 router.get('/', authMiddleware, requireRole(1, 4), holidaySchedule.findAll)
+
+/**
+ * @swagger
+ * /holiday-schedules/mine:
+ *   get:
+ *     summary: Périodes de vacances à afficher dans le calendrier de l'utilisateur (établissements de ses groupes)
+ *     tags: [HolidaySchedule]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: "Liste de périodes { label, startDate, endDate } (bornes incluses), triée."
+ */
+router.get('/mine', authMiddleware, holidaySchedule.findMine)
 router.post('/', authMiddleware, requireRole(4), validators.create, validate, holidaySchedule.create)
 
 /**

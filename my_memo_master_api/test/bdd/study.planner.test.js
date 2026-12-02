@@ -97,15 +97,22 @@ describe('Disponibilités', () => {
 })
 
 describe('Propositions', () => {
-  test('sans examen - le paquet le plus chargé passe en premier, un par jour, sans rien créer', async () => {
+  test('sans examen - le paquet le plus chargé passe en premier, puis les systèmes se relaient, sans rien créer', async () => {
     const data = await proposals()
 
+    // Les cartes révisées reviennent le lendemain (boîte 1) : chaque système a des séances les jours suivants,
+    // et à rythme égal celui qui attend le plus longtemps passe avant l'autre.
     expect(data.proposals.map((p) => [p.date, p.name, p.cards])).toEqual([
       [day(1), 'Histoire', 40],
-      [day(2), 'Maths', 10]
+      [day(2), 'Maths', 10],
+      [day(3), 'Histoire', 40],
+      [day(4), 'Maths', 10],
+      [day(5), 'Histoire', 40],
+      [day(6), 'Maths', 10],
+      [day(7), 'Histoire', 40]
     ])
     // 40 cartes à 30 s = 20 min ; 10 cartes = 5 min, relevées au minimum de 10 min.
-    expect(data.proposals.map((p) => [p.startTime, p.endTime])).toEqual([
+    expect(data.proposals.slice(0, 2).map((p) => [p.startTime, p.endTime])).toEqual([
       ['18:00', '18:20'],
       ['18:00', '18:10']
     ])
@@ -145,7 +152,7 @@ describe('Propositions', () => {
     const data = await proposals()
 
     expect(data.proposals[0]).toMatchObject({ name: 'Maths', exam: { name: 'DS maths', dueDate: day(4) } })
-    expect(data.proposals[1]).toMatchObject({ name: 'Histoire', exam: null })
+    expect(data.proposals.find((p) => p.name === 'Histoire')).toMatchObject({ exam: null })
     await deadline.destroy()
     await occurrence.destroy()
   })
@@ -158,7 +165,9 @@ describe('Propositions', () => {
 
     const data = await proposals()
 
-    expect(data.proposals.map((p) => [p.date, p.name])).toEqual([[day(2), 'Maths']])
+    // Rien de plus le jour de la séance planifiée ; la suite du plan commence le lendemain.
+    expect(data.proposals.some((p) => p.date === first.date)).toBe(false)
+    expect(data.proposals[0]).toMatchObject({ date: day(2), name: 'Maths' })
     await session.destroy()
   })
 
@@ -185,3 +194,111 @@ describe('Propositions', () => {
     expect(data.proposals[0]).toMatchObject({ name: 'Histoire', cards: 40, startTime: '18:00', endTime: '18:10' })
   })
 })
+
+describe('Rythme selon la maîtrise', () => {
+  // Boîtes de niveau 1 à 5 ; `cards` = cartes dues par niveau (null = jamais révisées, donc dues aujourd'hui).
+  async function createLeveledDeck(name, subjectId, cardsByLevel) {
+    const system = await db.LeitnerSystem.create({ name, idUser: userId, subjectId })
+    for (let level = 1; level <= 5; level += 1) {
+      const box = await db.LeitnerBox.create({ level, intervall: 86400 * level, color: level, idSystem: system.idSystem })
+      const count = cardsByLevel[level] || 0
+      if (count) await db.LeitnerCard.bulkCreate(Array.from({ length: count }, () => ({ idBox: box.idBox, idQuestion: questionId })))
+    }
+    return system
+  }
+
+  async function removeDeck(system) {
+    const boxes = await db.LeitnerBox.findAll({ where: { idSystem: system.idSystem } })
+    await db.LeitnerCard.destroy({ where: { idBox: boxes.map((b) => b.idBox) } })
+    await db.LeitnerBox.destroy({ where: { idSystem: system.idSystem } })
+    await system.destroy()
+  }
+
+  const names = (data) => data.proposals.map((p) => [p.date, p.name])
+  let physics
+
+  beforeAll(async () => {
+    await put(defaults)
+    physics = (await db.Subject.create({ name: 'Physique' })).subjectId
+  })
+
+  test('système maîtrisé - proposé une fois, après les matières peu maîtrisées même avec plus de cartes', async () => {
+    const mastered = await createLeveledDeck('Anglais', physics, { 5: 30 })
+
+    const data = await proposals()
+
+    // Histoire (40) et Maths (10) sont en boîte 1 : prioritaires malgré les 30 cartes d'Anglais, qui n'a qu'une
+    // séance (ses cartes ne reviennent pas avant 5 jours) ; Histoire et Maths reprennent ensuite chaque jour.
+    expect(names(data).slice(0, 3)).toEqual([[day(1), 'Histoire'], [day(2), 'Maths'], [day(3), 'Anglais']])
+    expect(data.proposals.filter((p) => p.name === 'Anglais')).toHaveLength(1)
+    expect(data.deferredCards).toBe(0)
+    await removeDeck(mastered)
+  })
+
+  test('système maîtrisé avec peu de cartes dues - reporté, pas compté comme sans créneau', async () => {
+    const mastered = await createLeveledDeck('Anglais', physics, { 5: 6 })
+
+    const data = await proposals()
+
+    expect(names(data).slice(0, 2)).toEqual([[day(1), 'Histoire'], [day(2), 'Maths']])
+    expect(data.proposals.some((p) => p.name === 'Anglais')).toBe(false)
+    expect(data.deferredCards).toBe(6)
+    expect(data.unplacedCards).toBe(0)
+    await removeDeck(mastered)
+  })
+
+  test('maîtrise moyenne - 5 cartes dues suffisent', async () => {
+    const medium = await createLeveledDeck('Anglais', physics, { 3: 5 })
+    const data = await proposals()
+    expect(names(data)).toContainEqual([day(3), 'Anglais'])
+    await removeDeck(medium)
+  })
+
+  test('révisé la veille - un système maîtrisé attend une semaine, un système faible revient', async () => {
+    const mastered = await createLeveledDeck('Anglais', physics, { 5: 30 })
+    const weak = await createLeveledDeck('Chimie', physics, { 1: 20 })
+    const sessions = await db.RevisionSession.bulkCreate([
+      { userId, name: 'Anglais', date: '2030-03-03', startTime: '18:00', endTime: '18:30', idSystem: mastered.idSystem },
+      { userId, name: 'Chimie', date: '2030-03-03', startTime: '19:00', endTime: '19:30', idSystem: weak.idSystem }
+    ])
+    // Une seule séance par jour : les autres systèmes sont retirés pour isoler le rythme.
+    await put({ ...defaults, maxPerDay: 4 })
+
+    const data = await proposals()
+
+    const anglais = data.proposals.filter((p) => p.name === 'Anglais').map((p) => p.date)
+    const chimie = data.proposals.filter((p) => p.name === 'Chimie').map((p) => p.date)
+    expect(anglais).toEqual([day(7)]) // dimanche 3 mars + 7 jours
+    // faible : dès le lendemain, puis chaque jour (ses cartes reviennent le lendemain d'une séance)
+    expect(chimie).toEqual([1, 2, 3, 4, 5, 6, 7].map(day))
+
+    await Promise.all(sessions.map((s) => s.destroy()))
+    await Promise.all([removeDeck(mastered), removeDeck(weak)])
+    await put(defaults)
+  })
+
+  test("examen proche - le système maîtrisé n'attend plus ni le seuil de cartes ni le délai", async () => {
+    const mastered = await createLeveledDeck('Anglais', physics, { 5: 6 })
+    const occurrence = await createCourse(day(4), '08:00', '10:00')
+    const exercise = await db.Test.create({ name: 'Oral', subjectId: physics, userId })
+    const deadline = await db.Deadline.create({
+      name: 'DS anglais', type: 'ds', occurrenceId: occurrence.id, dueDate: day(4), testId: exercise.testId, createdBy: userId
+    })
+
+    const data = await proposals()
+
+    expect(data.proposals[0]).toMatchObject({ date: day(1), name: 'Anglais', cards: 6, exam: { name: 'DS anglais' } })
+    await deadline.destroy()
+    await occurrence.destroy()
+    await removeDeck(mastered)
+  })
+
+  test('créneaux insuffisants - les cartes voulues mais non placées restent « sans créneau »', async () => {
+    await put({ ...defaults, days: [3], maxPerDay: 1 })
+    const data = await proposals()
+    expect(data.proposals).toHaveLength(1)
+    expect(data.unplacedCards).toBeGreaterThan(0)
+    await put(defaults)
+  })
+})
+

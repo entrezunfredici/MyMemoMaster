@@ -95,7 +95,7 @@ test('calendrier avec données - WCAG 2.1 A/AA - tous les états', async ({ page
   await audit('création d’une séance')
   await page.getByRole('button', { name: 'Annuler' }).click()
 
-  await page.getByRole('button', { name: 'Proposer mes séances' }).click()
+  await page.getByRole('button', { name: 'Planifier mes révisions' }).click()
   await expect(page.locator('.proposal-item')).toBeVisible()
   await page.getByText('Mes disponibilités').click()
   await audit('séances proposées et disponibilités')

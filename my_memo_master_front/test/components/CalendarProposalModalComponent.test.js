@@ -10,11 +10,11 @@ vi.mock('@/helpers/notif', () => ({ notif: { notify: vi.fn() } }))
 const preferences = { days: [1, 2], startTime: '18:00', endTime: '21:00', sessionMinutes: 30, maxPerDay: 1 }
 const proposal = (date, name) => ({ date, startTime: '18:00', endTime: '18:30', idSystem: 1, name, cards: 12, exam: null })
 
-function mockApi(proposals, unplacedCards = 0) {
+function mockApi(proposals, unplacedCards = 0, deferredCards = 0) {
   api.get.mockImplementation((url) =>
     Promise.resolve({
       status: 200,
-      data: { data: url === 'planning/preferences' ? preferences : { proposals, unplacedCards } },
+      data: { data: url === 'planning/preferences' ? preferences : { proposals, unplacedCards, deferredCards } },
     })
   )
 }
@@ -73,9 +73,16 @@ describe('CalendarProposalModalComponent', () => {
   it('aucune proposition — message et bouton désactivé', async () => {
     mockApi([], 5)
     const wrapper = await mountOpen()
-    expect(wrapper.text()).toContain('Aucune séance à proposer')
+    expect(wrapper.text()).toContain('Aucune séance à planifier')
     expect(wrapper.text()).toContain('5 cartes sans créneau')
     expect(wrapper.find('.btn-submit').element.disabled).toBe(true)
+  })
+
+  it('explique que les cartes d’une matière maîtrisée sont regroupées pour plus tard', async () => {
+    mockApi([proposal('2026-11-30', 'Maths')], 0, 6)
+    const wrapper = await mountOpen()
+    expect(wrapper.text()).toContain('seront proposées plus tard')
+    expect(wrapper.text()).not.toContain('sans créneau')
   })
 
   it('enregistrer les disponibilités recalcule les propositions', async () => {

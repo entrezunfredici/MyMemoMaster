@@ -1,5 +1,6 @@
 const HolidayScheduleService = require('../services/HolidaySchedule.service')
 const HolidaySyncService = require('../services/HolidaySync.service')
+const HolidayService = require('../services/Holiday.service')
 const logger = require('../helpers/logger')
 
 exports.findAll = async (req, res) => {
@@ -9,6 +10,16 @@ exports.findAll = async (req, res) => {
   } catch (error) {
     logger.error(error?.message || error)
     res.status(500).json({ message: 'Erreur lors de la récupération des plannings de vacances.' })
+  }
+}
+
+exports.findMine = async (req, res) => {
+  try {
+    const data = await HolidayService.findForUser(req.user.id)
+    res.status(200).json({ message: 'Vacances récupérées.', data })
+  } catch (error) {
+    logger.error(error?.message || error)
+    res.status(500).json({ message: 'Erreur lors de la récupération des vacances.' })
   }
 }
 

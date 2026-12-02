@@ -6,7 +6,7 @@
           <button type="button" :class="{ active: view === 'year' }" :aria-pressed="view === 'year'" @click="view = 'year'">Année</button>
           <button type="button" :class="{ active: view === 'month' }" :aria-pressed="view === 'month'" @click="view = 'month'">Mois</button>
         </div>
-        <button type="button" class="propose-btn" @click="showProposals = true">Proposer mes séances</button>
+        <button type="button" class="propose-btn" @click="showProposals = true">Planifier mes révisions</button>
         <button
           type="button"
           class="add-btn"
@@ -34,6 +34,7 @@
             :trailing-days="trailingDays"
             :is-today="isToday"
             :is-weekend="isWeekend"
+            :holiday-on="holidayOn"
             :is-selected="isSelected"
             :get-events="getEvents"
             @prev-month="prevMonth"
@@ -85,6 +86,7 @@ const {
   refreshSessions,
   isToday,
   isWeekend,
+  holidayOn,
   isSelected,
   hasEvent,
   getEvents,

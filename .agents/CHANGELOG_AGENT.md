@@ -14142,3 +14142,38 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Vérifié** : Jest `holidays`, `HolidaySync`, `CalendarEvent`, `Etablissement` + contrôleurs + planificateur (1037), lint API ; Vitest onglet Vacances + vue établissement + store. Appel réel à l'API data.education.gouv.fr vérifié à la main (curl) pour les zones A/B/C. Pas testé : migration sur PostgreSQL, synchronisation réelle depuis le serveur, rendu navigateur de l'onglet, `audit:a11y`/`audit:colors`/Playwright (à lancer avant livraison).
 **Dette** : les événements existants ne sont pas rattrapés (le choix n'agit qu'à la création) ; les dates saisies à la main ne sont pas filtrées ; pas de contrôle de chevauchement entre périodes ; une zone sans données à la première synchronisation reste vide jusqu'au lundi suivant (ou `POST /holiday-schedules/sync`). `holidayScheduleId` sans clé étrangère (voir DECISIONS).
 
+## [2026-12-02] [IMP] Vacances : affichage dans le calendrier
+
+**Fichiers créés** : `my_memo_master_front/src/stores/holidays.js` · `test/components/CalendarMonthComponent.test.js`.
+**Fichiers modifiés** : API — `services/Holiday.service.js` (`findForUser`) · `controllers/HolidaySchedule.controller.js` · `routes/HolidaySchedule.routes.js` · `test/bdd/holidays.test.js`. Front — `composables/useCalendar.js` (`isHoliday`, `holidayOn`, chargement) · `components/calendar/CalendarMonthComponent.vue` · `pages/CalendarPage.vue` · `test/composables/useCalendar.test.js` · `docs/MANUEL_UTILISATION.md`.
+**Utilisable** : dans la vue Mois, les jours de vacances ont la teinte des week-ends (classe `weekend`) ; le nom accessible du jour ajoute « vacances (Noël) ».
+**API** : `GET /holiday-schedules/mine` (tout utilisateur connecté) : périodes des établissements de ses groupes (membre) et de celui qu'il gère, dédoublonnées.
+**Hypothèses** : « même couleur que les jours fériés » : le calendrier n'affiche aucun jour férié aujourd'hui, seulement les week-ends ; les vacances reprennent donc la teinte des week-ends. Un élève de plusieurs établissements voit la réunion de leurs vacances.
+**Vérifié** : Jest `holidays` (36), Vitest `useCalendar` + `CalendarMonthComponent` + `CalendarPage` (51), ESLint des fichiers touchés. Pas de contrôle visuel dans le navigateur, ni Playwright.
+**Dette** : vue Année sans marquage des vacances ; pas de jours fériés (la demande les supposait existants).
+
+## [2026-12-02] [IMP] Planning : « Proposer mes séances » devient « Planifier mes révisions »
+
+**Fichiers modifiés** : `my_memo_master_front/src/pages/CalendarPage.vue` · `components/calendar/CalendarProposalModalComponent.vue` · `stores/planning.js` · `test/components/CalendarProposalModalComponent.test.js` · `e2e-a11y/calendar.spec.js` · `docs/MANUEL_UTILISATION.md`.
+**Utilisable** : libellés seulement — bouton « Planifier mes révisions », fenêtre « Plan de révision des 7 prochains jours ». Le texte utilisateur de l'entrée 2026-11-30 (« Proposer mes séances ») est remplacé.
+**Hypothèses** : noms internes inchangés (`proposals`, `CalendarProposalModalComponent`, `GET /planning/proposals`) pour ne pas toucher l'API ni les imports.
+**Dette** : le code et l'API gardent le vocabulaire « proposition ».
+
+## [2026-12-02] [IMP] Plan de révision : rythme des séances selon la maîtrise
+
+**Fichiers modifiés** : `my_memo_master_api/services/StudyPlanner.service.js` · `services/Planning.service.js` (`level` des boîtes) · `test/bdd/study.planner.test.js` · `my_memo_master_front/src/components/calendar/CalendarProposalModalComponent.vue` · `test/components/CalendarProposalModalComponent.test.js` · `docs/MANUEL_UTILISATION.md`.
+**Utilisable** : une séance n'est proposée que si le système a assez de cartes dues et n'a pas été révisé trop récemment pour sa maîtrise — faible (< 1/3) : tous les jours, dès 1 carte ; moyenne : tous les 2 jours, dès 5 cartes ; forte (≥ 2/3) : tous les 7 jours, dès 10 cartes. Un examen dans l'horizon remet le système au rythme faible. Ordre des créneaux : examen, puis maîtrise la plus faible, puis nombre de cartes. La fenêtre explique les cartes « proposées plus tard ».
+**API** : `GET /planning/proposals` ajoute `deferredCards` (cartes dues regroupées pour plus tard) ; `unplacedCards` ne compte plus que les cartes voulues mais sans créneau.
+**Hypothèses** : maîtrise = niveau moyen des cartes ramené à l'échelle des boîtes du système (0 = tout en boîte 1, 1 = tout dans la dernière) ; seuils (1/3, 2/3 ; 1, 2, 7 jours ; 1, 5, 10 cartes) posés par défaut, non encore validés par l'utilisateur ; dernière révision d'un système = dernière séance planifiée (7 jours d'historique lus), non la dernière session Leitner effectuée.
+**Vérifié** : Jest `study.planner` + `Planning.service` + `holidays` (76), lint API ; Vitest fenêtre du plan (6) et ESLint.
+**Dette** : pas de remplacement d'une séance déjà planifiée par une autre selon la progression (demandé « dans certains cas », à cadrer : supprimer une séance de l'étudiant demande sa confirmation) ; pas d'anticipation de cartes non dues (le Leitner reste inchangé, décision de l'utilisateur) ; la progression récente n'est pas lue, seulement la répartition actuelle des cartes ; seuils non réglables.
+
+## [2026-12-02] [FIX] Plan de révision : plusieurs séances par système sur la semaine
+
+**Fichiers modifiés** : `my_memo_master_api/services/StudyPlanner.service.js` · `services/Planning.service.js` (`intervall` des boîtes) · `test/bdd/study.planner.test.js` · `docs/MANUEL_UTILISATION.md`.
+**Constat** : le plan ne lisait que les cartes dues aujourd'hui ; une séance qui les couvrait retirait le système du reste de la semaine (capture de l'utilisateur : « Aucune séance à planifier » avec une séance déjà posée).
+**Utilisable** : les cartes couvertes par une séance (proposée ou déjà planifiée) sont prévues de retour à la date + l'intervalle de leur boîte (1 jour en boîte 1) ; un système faible a donc une séance par jour, un système maîtrisé peu. Ordre à créneaux limités : examen, puis temps d'attente rapporté à son rythme (les systèmes à égalité se relaient), puis maîtrise, puis cartes. Une séance reste limitée à une par système et par jour.
+**Hypothèses** : prévision « la carte reste dans sa boîte actuelle » (ni réussite ni échec simulés) ; les cartes prévues comptent pour les seuils de la cadence mais pas dans `unplacedCards` / `deferredCards`.
+**Vérifié** : Jest `study.planner`, `services`, `holidays` (1362 au total), ESLint. Pas de contrôle dans le navigateur.
+**Dette** : pas de simulation de réussite/échec (les cartes qui montent de boîte reviendront plus tard que prévu).
+

@@ -3,6 +3,7 @@ import { useCalendarEventStore } from '@/stores/calendarEvents'
 import { useRevisionSessionStore } from '@/stores/revisionSessions'
 import { useDeadlineStore } from '@/stores/deadlines'
 import { usePlanningStore } from '@/stores/planning'
+import { useHolidayStore } from '@/stores/holidays'
 import {
   getDaysInMonth,
   getFirstDay,
@@ -25,6 +26,7 @@ export function useCalendar() {
   const revisionStore = useRevisionSessionStore()
   const deadlineStore = useDeadlineStore()
   const planningStore = usePlanningStore()
+  const holidayStore = useHolidayStore()
 
   const today = new Date()
   const view = ref('month')
@@ -41,6 +43,7 @@ export function useCalendar() {
       revisionStore.fetchSessions(),
       deadlineStore.fetchDeadlines(),
       planningStore.fetchPriorities(),
+      holidayStore.fetchMine(),
     ])
     loading.value = false
   }
@@ -88,6 +91,13 @@ export function useCalendar() {
 
   const isToday = (y, m, d) => y === today.getFullYear() && m === today.getMonth() && d === today.getDate()
   const isWeekend = (y, m, d) => (getFirstDay(y, m) + d - 1) % 7 >= 5
+  // Période de vacances qui couvre ce jour (bornes incluses), ou undefined. Les clés AAAA-MM-JJ se comparent
+  // comme du texte ; le mois interne part de 0, l'API de 1.
+  const holidayOn = (y, m, d) => {
+    const key = eventKey(y, m + 1, d)
+    return holidayStore.periods.find((p) => p.startDate <= key && key <= p.endDate)
+  }
+  const isHoliday = (y, m, d) => !!holidayOn(y, m, d)
   const isSelected = (y, m, d) =>
     selectedDay.value !== null && selectedDay.value.y === y && selectedDay.value.m === m && selectedDay.value.d === d
 
@@ -148,6 +158,8 @@ export function useCalendar() {
     hasEvent,
     isToday,
     isWeekend,
+    isHoliday,
+    holidayOn,
     isSelected,
     selectDay,
     closePanel,
