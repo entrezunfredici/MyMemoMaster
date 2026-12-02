@@ -18,6 +18,7 @@ function mountPage() {
         KpiAlertWidgetComponent: { template: '<div data-testid="kpi-alerts" />' },
         ProfileBadgesSummary: { template: '<div data-testid="badges-summary" />' },
         DailyGoalRing: { template: '<div data-testid="daily-goal-ring" />' },
+        DailyChallenge: { template: '<div data-testid="daily-challenge" />' },
       },
     },
   })

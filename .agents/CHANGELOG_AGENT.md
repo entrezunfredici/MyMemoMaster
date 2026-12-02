@@ -14201,3 +14201,10 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Utilisable** : `npm audit fix` a corrigé `cross-spawn` et `ws` ; l'override `qs` pinnait une version vulnérable (≤ 6.16.0), relevé à 6.17.1. Audit prod : front 0 vulnérabilité ; API 3 modérées restantes (`swagger-jsdoc` → `glob`/`minimatch`), sous le seuil `high` de la CI.
 **Vérifié** : Jest API (3086 tests OK), build front OK. Vitest front non relancé.
 **Dette** : `swagger-jsdoc` 6.x dépend de `glob`/`minimatch` vulnérables (correctif = changement majeur) ; `tar` (dev uniquement) signalé par l'audit complet.
+
+## [2026-12-02] [FIX] Test HomePage : stub de DailyChallenge (erreurs vitest non gérées en CI)
+
+**Fichier modifié** : `my_memo_master_front/test/components/HomePage.test.js`.
+**Constat** : la CI front échouait (3022 tests verts mais 9 « Unhandled Errors », code de sortie 1) : `DailyChallenge` (monté par `HomePage`) appelait `fetchSettings`/`fetchDailyChallenge` pour de vrai, d'où des erreurs réseau au démontage jsdom.
+**Utilisable** : `DailyChallenge` est stubbé comme `DailyGoalRing` ; test HomePage : 13 verts, sans erreur réseau.
+**Dette** : tout nouveau composant à appels API ajouté à `HomePage` doit être stubbé dans ce test.
