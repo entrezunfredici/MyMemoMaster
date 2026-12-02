@@ -13,7 +13,7 @@ export const useHolidayStore = defineStore('holidays', {
     async fetchMine() {
       const resp = await api.get('holiday-schedules/mine')
       if (resp?.status !== 200) return false
-      this.periods = resp.data.data
+      this.periods = resp.data.data ?? []
       return true
     },
   },

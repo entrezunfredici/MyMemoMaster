@@ -14208,3 +14208,10 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Constat** : la CI front échouait (3022 tests verts mais 9 « Unhandled Errors », code de sortie 1) : `DailyChallenge` (monté par `HomePage`) appelait `fetchSettings`/`fetchDailyChallenge` pour de vrai, d'où des erreurs réseau au démontage jsdom.
 **Utilisable** : `DailyChallenge` est stubbé comme `DailyGoalRing` ; test HomePage : 13 verts, sans erreur réseau.
 **Dette** : tout nouveau composant à appels API ajouté à `HomePage` doit être stubbé dans ce test.
+
+## [2026-12-02] [FIX] Audit RGAA calendrier : API simulée sans les vacances scolaires
+
+**Fichiers modifiés** : `my_memo_master_front/src/stores/holidays.js` · `my_memo_master_front/e2e-a11y/calendar.spec.js`.
+**Constat** : `calendar.spec.js` (Playwright) expirait sur `.month-day-cell` : l'API simulée répondait `[]` à `holiday-schedules/mine` (route ajoutée par « holidays »), donc `periods` valait `undefined` et `holidayOn` (`.find`) faisait planter le calendrier. Reproduit en local, corrigé.
+**Utilisable** : le store garde `[]` si la réponse n'a pas de `data` ; la simulation renvoie une période de vacances (24–26 du mois) : l'audit axe couvre aussi leur affichage (passe).
+**Dette** : toute nouvelle route appelée par le calendrier doit être ajoutée à `API` dans `calendar.spec.js`.

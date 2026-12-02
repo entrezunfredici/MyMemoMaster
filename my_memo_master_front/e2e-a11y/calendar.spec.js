@@ -46,6 +46,7 @@ const API = {
       unplacedCards: 6,
     },
   },
+  'holiday-schedules/mine': { data: [{ label: 'Vacances audit', startDate: day(24), endDate: day(26) }] },
   onboardingState: { tour_seen: true, checklist: {} },
 }
 
