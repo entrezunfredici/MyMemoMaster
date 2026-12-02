@@ -14177,3 +14177,19 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Vérifié** : Jest `study.planner`, `services`, `holidays` (1362 au total), ESLint. Pas de contrôle dans le navigateur.
 **Dette** : pas de simulation de réussite/échec (les cartes qui montent de boîte reviendront plus tard que prévu).
 
+## [2026-12-02] [FIX] Plan de révision : retours de test (prévision Leitner, petits systèmes, libellés) + liste de tags
+
+**Fichiers modifiés** : API — `services/StudyPlanner.service.js` · `test/bdd/study.planner.test.js`. Front — `components/calendar/CalendarProposalModalComponent.vue` · `components/TagSelectorComponent.vue` · `test/components/TagSelectorComponent.test.js` · `docs/MANUEL_UTILISATION.md`.
+**Utilisable** : la prévision suppose la carte réussie : elle passe à la boîte suivante et revient à la date + l'intervalle de cette boîte (boîte 1 → 2 : 3 jours en configuration par défaut), au lieu de redonner les mêmes cartes chaque jour. Le seuil de cartes d'une cadence ne dépasse plus la taille du système (un système de 3 cartes est planifié). Libellé « Durée maximale (min) » (la séance est ajustée au nombre de cartes, minimum 10 min). Message « cartes trop peu nombreuses pour une séance, proposées plus tard » (l'ancien « matières bien maîtrisées » était faux pour des cartes ratées). La liste de tags s'insère dans le formulaire (plus d'absolu) et ne recouvre plus « Créer ».
+**Vérifié** : Jest `study.planner`, `services`, `holidays` (1363) + Vitest TagSelector et fenêtre du plan (21), ESLint.
+**Non reproduit** : erreur 500 de `PUT /tags/leitnersystems/:id` — le service passe sur une base SQLite fraîche ; `db.sqlite` du dépôt n'a aucune table de tags. Cause probable : migrations `20260624000001..3` non appliquées sur la base utilisée ; log serveur à lire pour confirmer.
+**Non traité** : panneau « À venir » (voulu : priorités de révision, ni cours ni DS à plus de 7 jours) ; fausse alerte « réponse trop courte » pour « 8 » (`AnswerQuality.service`, à analyser).
+
+## [2026-12-02] [IMP] Plan de révision : révisions réellement faites, séances manquées, séances multiples le même jour
+
+**Fichiers modifiés** : `my_memo_master_api/services/StudyPlanner.service.js` · `test/bdd/study.planner.test.js` · `docs/MANUEL_UTILISATION.md`.
+**Utilisable** : (1) la dernière révision d'un système vient des sessions Leitner réellement faites (`LeitnerReviewSession`, 7 jours lus), plus des séances planifiées passées ; (2) une séance d'aujourd'hui dont l'heure est passée sans avoir été faite (`isDone` faux) ne réserve plus de cartes : elles sont replanifiées ; une séance faite occupe un créneau du jour mais ne réserve plus de cartes (elles ne sont plus dues dans le Leitner) ; (3) tant qu'il reste des créneaux (« Max par jour »), un système peut recevoir plusieurs séances le même jour s'il reste au moins 5 cartes dues (ou toute sa taille si moindre) après la précédente.
+**Hypothèses** : « Max par jour » reste à 1 par défaut (et ≤ 4, validateur existant) : sans l'augmenter, un seul système est révisé par jour ; une séance à venir est supposée faite à l'heure prévue ; pas de regroupement de plusieurs systèmes dans une même séance (`RevisionSession` porte un seul `idSystem`).
+**Vérifié** : Jest `study.planner`, `services`, `holidays` (1367), ESLint. Pas de contrôle dans le navigateur.
+**Dette** : séances multi-systèmes ; disponibilités différentes selon le jour.
+

@@ -65,11 +65,11 @@
       </button>
     </div>
 
-    <!-- Dropdown de sélection -->
+    <!-- Dropdown de sélection : dans le flux (pas en absolu) pour ne jamais recouvrir le bouton du formulaire -->
     <Transition name="pop">
       <div
         v-if="showDropdown && (filteredTags.length || canCreate)"
-        class="absolute z-50 left-0 right-0 mt-1 border border-gray-200 rounded-xl shadow-xl py-1 max-h-52 overflow-y-auto"
+        class="relative z-50 mt-1 border border-gray-200 rounded-xl shadow-xl py-1 max-h-52 overflow-y-auto"
         style="background-color: white !important"
       >
         <button
@@ -113,7 +113,7 @@
     <Transition name="pop">
       <div
         v-if="colorPickerTag"
-        class="absolute z-50 left-0 mt-1 border border-gray-200 rounded-xl shadow-xl p-3"
+        class="relative z-50 mt-1 border border-gray-200 rounded-xl shadow-xl p-3"
         style="background-color: white !important"
       >
         <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-2">

@@ -5737,3 +5737,17 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Alternative écartée** : simuler réussite et échec par carte (hypothèses non fondées sur l'historique) ; autoriser plusieurs séances le même jour pour un système (non demandé) ; garder le tri par maîtrise seule (un système à 40 cartes prend tous les créneaux quotidiens).
 **Conséquences** : le plan est une estimation ; le jour venu, les cartes réellement dues peuvent différer (cartes montées de boîte = retour plus tardif).
 
+## [2026-12-02] Plan de révision : la prévision suppose les cartes réussies (remplace « boîte actuelle »)
+
+**Contexte** : retour de test : avec « la carte reste dans sa boîte », deux cartes en boîte 1 étaient replanifiées chaque jour pendant 7 jours, alors qu'une carte réussie passe en boîte 2 et revient 3 jours plus tard : séances vides.
+**Décision** : dans `StudyPlanner.service`, une carte couverte par une séance monte d'une boîte (plafond : dernière boîte du système) et revient à la date + l'intervalle de cette boîte. Le plan est recalculé à chaque ouverture : les échecs réels remettent les cartes en boîte 1 et sont repris au calcul suivant. Le seuil de cartes d'une cadence est borné par la taille du système.
+**Alternative écartée** : garder la boîte actuelle (séances vides) ; simuler un taux de réussite (aucune donnée fiable) ; replanifier après chaque session (suppose de modifier des séances déjà posées).
+**Conséquences** : un système peu maîtrisé n'a plus forcément une séance par jour : le rythme suit l'échelle des boîtes (par défaut : jour 1, puis ~3 jours, puis ~7). Remplace la décision précédente « boîte actuelle ».
+
+## [2026-12-02] Plan de révision : s'appuyer sur ce qui a été fait, pas sur ce qui était prévu
+
+**Contexte** : le plan comptait les séances planifiées du passé comme des révisions, et une séance du jour non faite continuait de retirer ses cartes du plan. Un système laissé de côté restait donc hors du plan.
+**Décision** : `lastBySystem` est alimenté par `LeitnerReviewSession` (révisions faites) puis, dans l'horizon, par les séances à venir. Une `RevisionSession` ne réserve des cartes que si elle n'est pas faite (`isDone`) et que son heure n'est pas passée ; faite, elle ne compte que pour le maximum par jour. Un système peut avoir plusieurs séances le même jour (tours successifs tant que créneaux et cartes restent, au moins 5 cartes ou la taille du système).
+**Alternative écartée** : marquer soi-même les séances manquées (champ de plus, état à maintenir) ; fusionner plusieurs systèmes dans une séance (le modèle ne porte qu'un système) ; changer le défaut de « Max par jour » (comportement existant des étudiants sans préférence).
+**Conséquences** : le plan reflète la pratique réelle ; il est recalculé à chaque ouverture. Un étudiant qui veut plusieurs systèmes le même jour doit augmenter « Max par jour ».
+

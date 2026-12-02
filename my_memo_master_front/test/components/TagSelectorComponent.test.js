@@ -90,7 +90,7 @@ describe('TagSelectorComponent', () => {
     await flushPromises()
     await wrapper.find('input').trigger('focus')
 
-    const dropdownBtns = wrapper.findAll('.absolute button[type="button"]')
+    const dropdownBtns = wrapper.findAll('.max-h-52 button[type="button"]')
     const mathsBtn = dropdownBtns.find((b) => b.text().includes('maths'))
     await mathsBtn.trigger('mousedown')
 
@@ -104,7 +104,7 @@ describe('TagSelectorComponent', () => {
     await flushPromises()
     await wrapper.find('input').trigger('focus')
 
-    const dropdownBtns = wrapper.findAll('.absolute button[type="button"]')
+    const dropdownBtns = wrapper.findAll('.max-h-52 button[type="button"]')
     const mathsBtn = dropdownBtns.find((b) => b.text().includes('maths'))
     await mathsBtn.trigger('mousedown')
 

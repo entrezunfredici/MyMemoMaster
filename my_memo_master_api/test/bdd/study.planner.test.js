@@ -197,12 +197,18 @@ describe('Propositions', () => {
 
 describe('Rythme selon la maîtrise', () => {
   // Boîtes de niveau 1 à 5 ; `cards` = cartes dues par niveau (null = jamais révisées, donc dues aujourd'hui).
-  async function createLeveledDeck(name, subjectId, cardsByLevel) {
+  // `notDue` : cartes de plus en boîte 5, pas dues avant la fin de l'horizon (elles comptent dans la taille du système).
+  async function createLeveledDeck(name, subjectId, cardsByLevel, notDue = 0) {
     const system = await db.LeitnerSystem.create({ name, idUser: userId, subjectId })
     for (let level = 1; level <= 5; level += 1) {
       const box = await db.LeitnerBox.create({ level, intervall: 86400 * level, color: level, idSystem: system.idSystem })
       const count = cardsByLevel[level] || 0
       if (count) await db.LeitnerCard.bulkCreate(Array.from({ length: count }, () => ({ idBox: box.idBox, idQuestion: questionId })))
+      if (level === 5 && notDue) {
+        await db.LeitnerCard.bulkCreate(
+          Array.from({ length: notDue }, () => ({ idBox: box.idBox, idQuestion: questionId, next_review_at: new Date('2030-04-01') }))
+        )
+      }
     }
     return system
   }
@@ -236,7 +242,7 @@ describe('Rythme selon la maîtrise', () => {
   })
 
   test('système maîtrisé avec peu de cartes dues - reporté, pas compté comme sans créneau', async () => {
-    const mastered = await createLeveledDeck('Anglais', physics, { 5: 6 })
+    const mastered = await createLeveledDeck('Anglais', physics, { 5: 6 }, 20)
 
     const data = await proposals()
 
@@ -245,6 +251,14 @@ describe('Rythme selon la maîtrise', () => {
     expect(data.deferredCards).toBe(6)
     expect(data.unplacedCards).toBe(0)
     await removeDeck(mastered)
+  })
+
+  test('petit système maîtrisé - le seuil de cartes ne dépasse pas sa taille, il est tout de même planifié', async () => {
+    const small = await createLeveledDeck('Anglais', physics, { 5: 3 })
+    const data = await proposals()
+    expect(names(data)).toContainEqual([day(3), 'Anglais'])
+    expect(data.deferredCards).toBe(0)
+    await removeDeck(small)
   })
 
   test('maîtrise moyenne - 5 cartes dues suffisent', async () => {
@@ -257,11 +271,13 @@ describe('Rythme selon la maîtrise', () => {
   test('révisé la veille - un système maîtrisé attend une semaine, un système faible revient', async () => {
     const mastered = await createLeveledDeck('Anglais', physics, { 5: 30 })
     const weak = await createLeveledDeck('Chimie', physics, { 1: 20 })
-    const sessions = await db.RevisionSession.bulkCreate([
-      { userId, name: 'Anglais', date: '2030-03-03', startTime: '18:00', endTime: '18:30', idSystem: mastered.idSystem },
-      { userId, name: 'Chimie', date: '2030-03-03', startTime: '19:00', endTime: '19:30', idSystem: weak.idSystem }
-    ])
-    // Une seule séance par jour : les autres systèmes sont retirés pour isoler le rythme.
+    // Dernière révision = révision réellement faite (session Leitner), pas séance planifiée.
+    const reviews = await db.LeitnerReviewSession.bulkCreate(
+      [mastered, weak].map((system) => ({
+        userId, idSystem: system.idSystem, cardsReviewed: 10, durationSeconds: 300, completedAt: new Date('2030-03-03T18:00:00')
+      }))
+    )
+    // Plusieurs séances par jour : les autres systèmes ne masquent pas le rythme testé.
     await put({ ...defaults, maxPerDay: 4 })
 
     const data = await proposals()
@@ -269,11 +285,64 @@ describe('Rythme selon la maîtrise', () => {
     const anglais = data.proposals.filter((p) => p.name === 'Anglais').map((p) => p.date)
     const chimie = data.proposals.filter((p) => p.name === 'Chimie').map((p) => p.date)
     expect(anglais).toEqual([day(7)]) // dimanche 3 mars + 7 jours
-    // faible : dès le lendemain, puis chaque jour (ses cartes reviennent le lendemain d'une séance)
-    expect(chimie).toEqual([1, 2, 3, 4, 5, 6, 7].map(day))
+    // faible : dès le lendemain, puis au rythme des boîtes (cartes supposées réussies : boîte 2 → 2 jours, boîte 3 → 3 jours)
+    expect(chimie).toEqual([1, 3, 6].map(day))
 
-    await Promise.all(sessions.map((s) => s.destroy()))
+    await Promise.all(reviews.map((r) => r.destroy()))
     await Promise.all([removeDeck(mastered), removeDeck(weak)])
+    await put(defaults)
+  })
+
+  test("séance planifiée jamais faite - une séance d'hier ne compte pas comme révision", async () => {
+    const mastered = await createLeveledDeck('Anglais', physics, { 5: 30 })
+    const missed = await db.RevisionSession.create({
+      userId, name: 'Anglais', date: '2030-03-03', startTime: '18:00', endTime: '18:30', idSystem: mastered.idSystem
+    })
+
+    const data = await proposals()
+
+    // Rien n'a été révisé : Anglais est proposé dès que son tour vient, sans attendre 7 jours.
+    expect(data.proposals.some((p) => p.name === 'Anglais' && p.date === day(3))).toBe(true)
+    await missed.destroy()
+    await removeDeck(mastered)
+  })
+
+  test("séance du jour dont l'heure est passée et non faite - ses cartes sont replanifiées", async () => {
+    const [first] = (await proposals()).proposals
+    const session = await db.RevisionSession.create({
+      userId, name: first.name, date: day(1), startTime: '10:00', endTime: '10:30', idSystem: first.idSystem
+    })
+
+    const data = await proposals('12:00')
+
+    expect(data.proposals[0]).toMatchObject({ date: day(1), name: first.name })
+    await session.destroy()
+  })
+
+  test("séance du jour faite - elle occupe le créneau du jour et ne réserve plus de cartes", async () => {
+    const [first] = (await proposals()).proposals
+    const session = await db.RevisionSession.create({
+      userId, name: first.name, date: day(1), startTime: '10:00', endTime: '10:30', idSystem: first.idSystem, isDone: true
+    })
+
+    const data = await proposals('12:00')
+
+    expect(data.proposals.some((p) => p.date === day(1))).toBe(false) // maxPerDay = 1 déjà atteint
+    await session.destroy()
+  })
+
+  test('cartes en trop pour une séance - une deuxième séance le même jour quand il reste des créneaux', async () => {
+    const big = await createLeveledDeck('Anglais', physics, { 1: 100 })
+    // 10 minutes à 30 s par carte = 20 cartes par séance ; 100 cartes → plusieurs séances le premier jour.
+    await put({ ...defaults, sessionMinutes: 10, maxPerDay: 4 })
+
+    const data = await proposals()
+
+    const first = data.proposals.filter((p) => p.name === 'Anglais' && p.date === day(1))
+    expect(first.length).toBeGreaterThan(1)
+    expect(first.reduce((sum, p) => sum + p.cards, 0)).toBeLessThanOrEqual(100)
+    expect(new Set(first.map((p) => p.startTime)).size).toBe(first.length) // créneaux distincts
+    await removeDeck(big)
     await put(defaults)
   })
 

@@ -32,8 +32,8 @@
             {{ cardsLabel(unplacedCards) }} sans créneau : élargissez vos disponibilités.
           </p>
           <p v-if="deferredCards" class="detail-modal__info">
-            {{ cardsLabel(deferredCards) }} à réviser seront proposées plus tard : le plan regroupe les cartes des
-            matières déjà bien maîtrisées.
+            {{ cardsLabel(deferredCards) }} à réviser dans les 7 prochains jours, trop peu nombreuses pour une séance :
+            elles seront proposées plus tard, quand il y en aura assez.
           </p>
 
           <details v-if="preferences" class="proposal-prefs">
@@ -57,7 +57,7 @@
               </div>
               <div class="create-form__row">
                 <div class="create-form__field">
-                  <label for="pref-duration">Durée (min)</label>
+                  <label for="pref-duration">Durée maximale (min)</label>
                   <input id="pref-duration" v-model.number="preferences.sessionMinutes" type="number" min="10" max="180" required />
                 </div>
                 <div class="create-form__field">
@@ -106,7 +106,7 @@ const loading = ref(false)
 const busy = ref(false)
 const proposals = ref([])
 const unplacedCards = ref(0)
-const deferredCards = ref(0) // cartes dues regroupées pour plus tard (matière bien maîtrisée)
+const deferredCards = ref(0) // cartes dues dans la semaine, trop peu nombreuses pour une séance
 const selected = ref([]) // indices des propositions cochées
 const preferences = ref(null)
 
