@@ -5758,3 +5758,17 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : override `qs` → 6.17.1 (première version corrigée disponible).
 **Alternative écartée** : retirer l'override (il unifie les `qs` transitifs) ; `npm audit fix --force` (changements majeurs).
 **Conséquences** : à revoir si express met `qs` à jour ; les 3 modérées `swagger-jsdoc` restent acceptées tant que le seuil CI est `high`.
+
+## [2026-12-03] Révision adaptative : moteur de décision pur, sans état ni accès aux données
+
+**Contexte** : C-07 (ARE) doit choisir la prochaine activité d'une séance (carte mentale, Leitner, exercices) selon les résultats et le temps restant. La spec exige une logique déterministe, explicable et testable sans base de données ni réseau.
+**Décision** : `helpers/adaptiveRevisionPolicy.js` ne contient que des fonctions pures. Le service qui chargera les données (C-07.06) construit `context` et `history` et appelle `nextActivity`. Le moteur ne lit ni l'horloge ni la base, ne modifie pas ses entrées, et retourne un `reasonCode` pour chaque décision. R n'est calculé que sur la première tentative fiable de chaque carte ; sous `minReliableAnswers` (5) il vaut `null` et aucun niveau n'est inféré. Les règles s'appliquent aux valeurs non arrondies.
+**Alternative écartée** : placer les règles dans `AdaptiveRevision.service.js` à côté de la persistance (impossible à tester sans mocker Sequelize, règles mélangées aux transactions) ; une règle par fichier (dispersion pour une seule fonction de décision de ~150 lignes).
+**Conséquences** : les tests unitaires couvrent la décision sans fixture. Le service devra fournir `context.dueCards`, `context.resources`, `history.firstAttempts` et les drapeaux de quotas. Toute évolution d'un seuil passe par `DEFAULT_CONFIG` ou par une surcharge, jamais par un nombre dans une règle.
+
+## [2026-12-03] Révision adaptative : trois constantes ajoutées à la configuration de la spec
+
+**Contexte** : la spec §5 ne chiffre ni le temps par carte ni la durée d'un exercice, alors que `fits()` doit dire si une activité tient dans le budget, et que « exercice déjà maîtrisé » doit être défini (§6.5, scénario « Aucun travail requis »).
+**Décision** : `defaultSecondsPerCard` = 30 (borne le nombre de cartes d'un bloc : 5 min et 50 cartes donnent 9 cartes), `defaultExerciseSeconds` = 600 (utilisé quand la série n'a pas d'estimation), `exerciseMasteredRate` = 85 (un exercice dont A atteint ce taux n'est plus proposé, sauf examen à moins de `urgentExamDays` jours).
+**Alternative écartée** : refuser de lancer toute activité dont la durée est inconnue (aucun exercice proposé en V1, faute d'estimations) ; réutiliser `strongRecall` pour A (mélange rappel et application, que la spec demande de ne pas confondre).
+**Conséquences** : valeurs de départ prudentes et surchargeables, à confirmer dans C-07.01 puis à remplacer par des durées mesurées (ARE V3).
