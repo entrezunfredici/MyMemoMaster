@@ -5751,3 +5751,10 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Alternative écartée** : marquer soi-même les séances manquées (champ de plus, état à maintenir) ; fusionner plusieurs systèmes dans une séance (le modèle ne porte qu'un système) ; changer le défaut de « Max par jour » (comportement existant des étudiants sans préférence).
 **Conséquences** : le plan reflète la pratique réelle ; il est recalculé à chaque ouverture. Un étudiant qui veut plusieurs systèmes le même jour doit augmenter « Max par jour ».
 
+
+## [2026-12-02] Override `qs` relevé à 6.17.1 dans l'API
+
+**Contexte** : `package.json` forçait `qs` à 6.16.0, version touchée par GHSA-6pq8-jhm2-2vcw ; `npm audit fix` ne pouvait donc pas corriger express, body-parser et express-openapi-validator.
+**Décision** : override `qs` → 6.17.1 (première version corrigée disponible).
+**Alternative écartée** : retirer l'override (il unifie les `qs` transitifs) ; `npm audit fix --force` (changements majeurs).
+**Conséquences** : à revoir si express met `qs` à jour ; les 3 modérées `swagger-jsdoc` restent acceptées tant que le seuil CI est `high`.

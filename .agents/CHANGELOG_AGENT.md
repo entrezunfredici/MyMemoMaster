@@ -14193,3 +14193,11 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Vérifié** : Jest `study.planner`, `services`, `holidays` (1367), ESLint. Pas de contrôle dans le navigateur.
 **Dette** : séances multi-systèmes ; disponibilités différentes selon le jour.
 
+
+## [2026-12-02] [FIX] Audit npm (OWASP A06) : API et front remis au vert en CI
+
+**Fichiers modifiés** : `my_memo_master_api/package.json` (override `qs` 6.16.0 → 6.17.1) · `my_memo_master_api/package-lock.json` · `my_memo_master_front/package-lock.json`.
+**Constat** : la CI (`npm audit --omit=dev --audit-level=high`) échouait : API 1 critique (`cross-spawn`) + qs/express ; front 1 critique (`cross-spawn`) + 1 haute (`ws`).
+**Utilisable** : `npm audit fix` a corrigé `cross-spawn` et `ws` ; l'override `qs` pinnait une version vulnérable (≤ 6.16.0), relevé à 6.17.1. Audit prod : front 0 vulnérabilité ; API 3 modérées restantes (`swagger-jsdoc` → `glob`/`minimatch`), sous le seuil `high` de la CI.
+**Vérifié** : Jest API (3086 tests OK), build front OK. Vitest front non relancé.
+**Dette** : `swagger-jsdoc` 6.x dépend de `glob`/`minimatch` vulnérables (correctif = changement majeur) ; `tar` (dev uniquement) signalé par l'audit complet.
