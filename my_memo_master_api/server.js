@@ -5,6 +5,7 @@ const app = require('./app')
 const logger = require('./helpers/logger')
 const { register } = require('./helpers/metrics')
 const semanticService = require('./services/Semantic.service')
+const { startHolidaySyncCron } = require('./jobs/holidaySync.cron')
 
 const DEFAULT_MAX_RETRIES = 10
 const DEFAULT_RETRY_DELAY_MS = 5000
@@ -66,6 +67,7 @@ metricsServer.listen(METRICS_PORT, HOST, () => {
 
       await db.instance.authenticate()
       logger.info('Database connection OK')
+      startHolidaySyncCron()
       return
     } catch (err) {
       logger.error(`DB connect failed (${attempt}/${maxRetries}): ${err?.message || err}`)

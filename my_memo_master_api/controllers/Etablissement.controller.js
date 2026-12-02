@@ -1,4 +1,5 @@
 const EtablissementService = require('../services/Etablissement.service')
+const HolidayService = require('../services/Holiday.service')
 const logger = require('../helpers/logger')
 
 exports.findMine = async (req, res) => {
@@ -167,5 +168,36 @@ exports.getStats = async (req, res) => {
   } catch (error) {
     logger.error(error?.message || error)
     res.status(500).json({ message: "Erreur lors de la récupération des statistiques." })
+  }
+}
+
+exports.getHolidays = async (req, res) => {
+  try {
+    const { roleId, id: requesterId } = req.user
+    const result = await HolidayService.getConfig(req.params.id, requesterId, roleId)
+    if (result === null) return res.status(404).json({ message: 'Établissement introuvable.' })
+    if (result === false) return res.status(403).json({ message: 'Accès refusé.' })
+    res.status(200).json({ message: 'Vacances récupérées.', data: result })
+  } catch (error) {
+    logger.error(error?.message || error)
+    res.status(500).json({ message: 'Erreur lors de la récupération des vacances.' })
+  }
+}
+
+exports.saveHolidays = async (req, res) => {
+  try {
+    const { roleId, id: requesterId } = req.user
+    const result = await HolidayService.saveConfig(req.params.id, requesterId, roleId, req.body.scheduleId)
+    if (result === null) return res.status(404).json({ message: 'Établissement introuvable.' })
+    if (result === false) return res.status(403).json({ message: 'Accès refusé.' })
+    if (result === 'invalid_schedule') {
+      return res
+        .status(400)
+        .json({ message: "Ce planning de vacances n'existe pas ou n'est pas accessible à cet établissement." })
+    }
+    res.status(200).json({ message: 'Vacances enregistrées.', data: result })
+  } catch (error) {
+    logger.error(error?.message || error)
+    res.status(500).json({ message: "Erreur lors de l'enregistrement des vacances." })
   }
 }

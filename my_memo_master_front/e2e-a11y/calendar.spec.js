@@ -39,6 +39,13 @@ const API = {
     },
   },
   leitnersystems: [{ idSystem: 7, name: 'Chimie' }],
+  'planning/preferences': { data: { days: [1, 2, 3], startTime: '18:00', endTime: '21:00', sessionMinutes: 30, maxPerDay: 1 } },
+  'planning/proposals': {
+    data: {
+      proposals: [{ date: day(12), startTime: '18:00', endTime: '18:30', idSystem: 7, name: 'Chimie', cards: 24, exam: { name: 'DS de chimie', dueDate: day(15) } }],
+      unplacedCards: 6,
+    },
+  },
   onboardingState: { tour_seen: true, checklist: {} },
 }
 
@@ -87,6 +94,12 @@ test('calendrier avec données - WCAG 2.1 A/AA - tous les états', async ({ page
   await expect(page.getByRole('dialog')).toBeVisible()
   await audit('création d’une séance')
   await page.getByRole('button', { name: 'Annuler' }).click()
+
+  await page.getByRole('button', { name: 'Proposer mes séances' }).click()
+  await expect(page.locator('.proposal-item')).toBeVisible()
+  await page.getByText('Mes disponibilités').click()
+  await audit('séances proposées et disponibilités')
+  await page.getByRole('dialog').getByRole('button', { name: 'Annuler' }).click()
 
   await page.getByRole('button', { name: 'To-do' }).click()
   await audit('onglet To-do')

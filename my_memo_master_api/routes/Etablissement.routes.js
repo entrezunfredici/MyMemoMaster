@@ -348,6 +348,77 @@ router.get(
   etablissement.getAuditLogs
 )
 
+/**
+ * @swagger
+ * /etablissements/{id}/holidays:
+ *   get:
+ *     summary: Planning de vacances choisi par l'établissement
+ *     tags: [Etablissement]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Vacances récupérées.
+ *       403:
+ *         description: Accès refusé.
+ *       404:
+ *         description: Établissement introuvable.
+ *   put:
+ *     summary: Choisir le planning de vacances de l'établissement (officiel A/B/C ou privé ; null = aucun)
+ *     tags: [Etablissement]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [scheduleId]
+ *             properties:
+ *               scheduleId:
+ *                 type: integer
+ *                 nullable: true
+ *     responses:
+ *       200:
+ *         description: Vacances enregistrées.
+ *       400:
+ *         description: Planning inconnu ou inaccessible.
+ *       403:
+ *         description: Accès refusé.
+ *       404:
+ *         description: Établissement introuvable.
+ */
+router.get(
+  '/:id/holidays',
+  authMiddleware,
+  requireRole(1, 4),
+  etablissementValidators.byId,
+  validate,
+  etablissement.getHolidays
+)
+
+router.put(
+  '/:id/holidays',
+  authMiddleware,
+  requireRole(1, 4),
+  etablissementValidators.holidays,
+  validate,
+  etablissement.saveHolidays
+)
+
 router.get(
   '/:id/stats',
   authMiddleware,

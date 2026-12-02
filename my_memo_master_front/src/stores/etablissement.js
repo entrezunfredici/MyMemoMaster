@@ -9,6 +9,9 @@ export const useEtablissementStore = defineStore('etablissement', {
     stats: null,
     audit: [],
     content: null,
+    // Planning de vacances choisi : { scheduleId, schedule } ; schedules : plannings officiels + privés visibles
+    holidays: null,
+    schedules: [],
     loading: false,
   }),
 
@@ -105,6 +108,60 @@ export const useEtablissementStore = defineStore('etablissement', {
         return false
       }
       this.audit = resp.data.data
+      return true
+    },
+
+    // Choix courant de l'établissement + plannings disponibles (officiels A/B/C et privés)
+    async fetchHolidays(id) {
+      const [choice, list] = await Promise.all([
+        api.get(`etablissements/${id}/holidays`),
+        api.get('holiday-schedules'),
+      ])
+      if (choice?.status !== 200 || list?.status !== 200) {
+        notif.notify(choice?.data?.message || list?.data?.message || 'Erreur lors du chargement des vacances.', 'error')
+        return false
+      }
+      this.holidays = choice.data.data
+      this.schedules = list.data.data
+      return true
+    },
+
+    // scheduleId : identifiant d'un planning, ou null pour aucune vacance
+    async chooseSchedule(id, scheduleId) {
+      const resp = await api.put(`etablissements/${id}/holidays`, { scheduleId })
+      if (resp?.status !== 200) {
+        notif.notify(resp?.data?.message || "Erreur lors de l'enregistrement des vacances.", 'error')
+        return false
+      }
+      this.holidays = resp.data.data
+      notif.notify('Vacances enregistrées.', 'success')
+      return true
+    },
+
+    // data : { name, periods: [{ label, startDate, endDate }] } ; scheduleId absent = création
+    async saveSchedule(data, scheduleId = null) {
+      const resp = scheduleId
+        ? await api.put(`holiday-schedules/${scheduleId}`, data)
+        : await api.post('holiday-schedules', data)
+      if (![200, 201].includes(resp?.status)) {
+        notif.notify(resp?.data?.message || "Erreur lors de l'enregistrement du planning.", 'error')
+        return null
+      }
+      const saved = resp.data.data
+      this.schedules = [...this.schedules.filter((s) => s.id !== saved.id), saved]
+      if (this.holidays?.scheduleId === saved.id) this.holidays = { scheduleId: saved.id, schedule: saved }
+      notif.notify('Planning enregistré.', 'success')
+      return saved
+    },
+
+    async deleteSchedule(scheduleId) {
+      const resp = await api.del(`holiday-schedules/${scheduleId}`)
+      if (resp?.status !== 200) {
+        notif.notify(resp?.data?.message || 'Erreur lors de la suppression du planning.', 'error')
+        return false
+      }
+      this.schedules = this.schedules.filter((s) => s.id !== scheduleId)
+      notif.notify('Planning supprimé.', 'success')
       return true
     },
 

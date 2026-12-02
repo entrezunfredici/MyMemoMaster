@@ -21,6 +21,9 @@
     <!-- Onglet Contenu -->
     <EtablissementContentTab v-if="activeTab === 'content'" :etab-id="etabId" />
 
+    <!-- Onglet Vacances -->
+    <EtablissementHolidaysTab v-if="activeTab === 'vacances'" :etab-id="etabId" />
+
     <!-- Onglet Comptes -->
     <EtablissementAccountsTab v-if="activeTab === 'comptes'" :group="currentGroup" />
 
@@ -67,13 +70,14 @@
 
 <script setup>
 // Vue « Établissement » de la page Classe : onglets Groupes (planning, invitations, membres), puis — pour le
-// gérant d'établissement seulement — Statistiques, Journal, Contenu et Comptes. Chaque onglet est un composant
+// gérant d'établissement seulement — Statistiques, Journal, Contenu, Vacances et Comptes. Chaque onglet est un composant
 // de components/classroom/etablissement/ ; la page ne porte que la navigation, la sélection du groupe et la
 // résolution de l'établissement.
 import { ref, computed, onMounted, watch } from 'vue'
 import EtablissementStatsTab from '@/components/classroom/etablissement/EtablissementStatsTab.vue'
 import EtablissementAuditTab from '@/components/classroom/etablissement/EtablissementAuditTab.vue'
 import EtablissementContentTab from '@/components/classroom/etablissement/EtablissementContentTab.vue'
+import EtablissementHolidaysTab from '@/components/classroom/etablissement/EtablissementHolidaysTab.vue'
 import EtablissementAccountsTab from '@/components/classroom/etablissement/EtablissementAccountsTab.vue'
 import EtablissementGroupPicker from '@/components/classroom/etablissement/EtablissementGroupPicker.vue'
 import EtablissementEventForm from '@/components/classroom/etablissement/EtablissementEventForm.vue'
@@ -106,6 +110,7 @@ const tabs = computed(() => {
       { key: 'stats', label: 'Statistiques' },
       { key: 'audit', label: 'Journal' },
       { key: 'content', label: 'Contenu' },
+      { key: 'vacances', label: 'Vacances' },
       { key: 'comptes', label: 'Comptes' },
     ]
   }
@@ -127,6 +132,7 @@ async function switchTab(key) {
   }
   if (key === 'audit' && !etabStore.audit.length) await etabStore.fetchAudit(etabId.value)
   if (key === 'content' && !etabStore.content) await etabStore.fetchContent(etabId.value)
+  if (key === 'vacances' && !etabStore.holidays) await etabStore.fetchHolidays(etabId.value)
 }
 
 // ── Groupe sélectionné ─────────────────────────────────────────────────────

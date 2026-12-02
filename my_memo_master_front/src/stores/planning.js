@@ -29,5 +29,31 @@ export const usePlanningStore = defineStore('planning', () => {
     }
   }
 
-  return { priorities, load, fetchPriorities, fetchLoad }
+  // Les trois appels suivants rendent null (ou false) en cas d'échec, après notification.
+  async function request(call, errorMessage) {
+    try {
+      const res = await call()
+      if (res?.status === 200) return res.data.data
+      notif.notify(res?.data?.message || errorMessage, 'error')
+    } catch {
+      notif.notify(errorMessage, 'error')
+    }
+    return null
+  }
+
+  const fetchPreferences = () =>
+    request(() => api.get('planning/preferences'), 'Erreur lors du chargement des disponibilités.')
+
+  const savePreferences = (preferences) =>
+    request(() => api.put('planning/preferences', preferences), "Erreur lors de l'enregistrement des disponibilités.")
+
+  // La date et l'heure locales sont envoyées : le serveur n'est pas forcément dans le fuseau de l'étudiant.
+  const fetchProposals = (now = new Date()) => {
+    const pad = (n) => String(n).padStart(2, '0')
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`
+    return request(() => api.get('planning/proposals', { date, time }), 'Erreur lors de la proposition des séances.')
+  }
+
+  return { priorities, load, fetchPriorities, fetchLoad, fetchPreferences, savePreferences, fetchProposals }
 })

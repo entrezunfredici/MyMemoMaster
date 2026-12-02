@@ -4,7 +4,45 @@ const { RevisionSession, LeitnerSystem, LeitnerBox, LeitnerCard } = require('../
 const DeadlineService = require('./Deadline.service')
 const logger = require('../helpers/logger')
 
+// Fenêtre dans laquelle une échéance rend les cartes de sa matière prioritaires.
+const EXAM_HORIZON_DAYS = 14
+
+/**
+ * Compare deux échéances par urgence : la plus proche d'abord, un DS avant le reste à date égale.
+ * Une échéance absente passe après toute échéance.
+ */
+function compareExams(a, b) {
+  if (!a || !b) return Number(!a) - Number(!b)
+  return a.daysUntil - b.daysUntil || Number(b.type === 'ds') - Number(a.type === 'ds')
+}
+
 class PlanningService {
+  /** Ordre d'urgence entre deux examens, partagé avec la proposition de séances. */
+  _compareExams(a, b) {
+    return compareExams(a, b)
+  }
+
+  /**
+   * Retient, par matière, l'échéance la plus urgente de la fenêtre d'examen.
+   * La matière vient de l'exercice associé à l'échéance : sans exercice, l'échéance est ignorée.
+   *
+   * @param {object[]} deadlines - Échéances visibles par l'utilisateur
+   * @param {string} todayStr - Date du jour (YYYY-MM-DD)
+   * @returns {Map<number, {name: string, type: string, dueDate: string, daysUntil: number}>}
+   */
+  _examsBySubject(deadlines, todayStr) {
+    const exams = new Map()
+    deadlines.forEach((dl) => {
+      const subjectId = dl.test?.subjectId
+      if (!subjectId || dl.dueDate < todayStr) return
+      const daysUntil = dayjs(dl.dueDate).diff(dayjs(todayStr), 'day')
+      if (daysUntil > EXAM_HORIZON_DAYS) return
+      const exam = { name: dl.name, type: dl.type, dueDate: dl.dueDate, daysUntil }
+      if (compareExams(exam, exams.get(subjectId)) < 0) exams.set(subjectId, exam)
+    })
+    return exams
+  }
+
   /**
    * Résout les IDs de boîtes appartenant à l'utilisateur.
    *
@@ -14,7 +52,7 @@ class PlanningService {
   async _resolveUserLeitner(userId) {
     const systems = await LeitnerSystem.findAll({
       where: { idUser: userId },
-      attributes: ['idSystem', 'name']
+      attributes: ['idSystem', 'name', 'subjectId']
     })
     const systemIds = systems.map((s) => s.idSystem)
     if (systemIds.length === 0) return { systemIds: [], boxIds: [], systems }
@@ -111,6 +149,8 @@ class PlanningService {
   /**
    * Retourne une liste priorisée des tâches de révision de l'utilisateur.
    * Les items sont classés en trois catégories : overdue, today, upcoming (7 j).
+   * Les cartes dont la matière a une échéance proche passent en tête des cartes dues
+   * et portent cette échéance dans `exam`.
    *
    * @param {number} userId
    * @returns {Promise<{overdue: Array, today: Array, upcoming: Array}>}
@@ -126,8 +166,10 @@ class PlanningService {
     const upcoming = []
 
     // ── Échéances ─────────────────────────────────────────────────────────────
+    let exams = new Map()
     try {
       const allDeadlines = await DeadlineService.findAll(userId)
+      exams = this._examsBySubject(allDeadlines, todayStr)
       allDeadlines.forEach((dl) => {
         const entry = { type: 'deadline', id: dl.id, name: dl.name, dueDate: dl.dueDate, dueTime: dl.dueTime || null }
         if (dl.dueDate < todayStr) {
@@ -184,15 +226,21 @@ class PlanningService {
             type: 'leitner',
             systemId: system.idSystem,
             name: system.name || `Système ${system.idSystem}`,
-            cardsDue: count
+            cardsDue: count,
+            exam: exams.get(system.subjectId) || null
           })
         }
       }
     }
 
-    // Tri : deadlines en tête de "today", puis sessions, puis cartes
+    // Tri : deadlines en tête de "today", puis sessions, puis cartes.
+    // Les cartes sont départagées par urgence d'examen, puis par nombre de cartes dues.
     const typePriority = { deadline: 0, revision_session: 1, leitner: 2 }
-    todayItems.sort((a, b) => (typePriority[a.type] ?? 3) - (typePriority[b.type] ?? 3))
+    todayItems.sort((a, b) => {
+      const byType = (typePriority[a.type] ?? 3) - (typePriority[b.type] ?? 3)
+      if (byType !== 0 || a.type !== 'leitner') return byType
+      return compareExams(a.exam, b.exam) || b.cardsDue - a.cardsDue
+    })
     upcoming.sort((a, b) => (a.daysUntil ?? 0) - (b.daysUntil ?? 0))
 
     return { overdue, today: todayItems, upcoming }

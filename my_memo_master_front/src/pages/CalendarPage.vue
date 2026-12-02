@@ -6,6 +6,7 @@
           <button type="button" :class="{ active: view === 'year' }" :aria-pressed="view === 'year'" @click="view = 'year'">Année</button>
           <button type="button" :class="{ active: view === 'month' }" :aria-pressed="view === 'month'" @click="view = 'month'">Mois</button>
         </div>
+        <button type="button" class="propose-btn" @click="showProposals = true">Proposer mes séances</button>
         <button
           type="button"
           class="add-btn"
@@ -54,6 +55,7 @@
     <CalendarAgenda :loading="loading" />
 
     <CalendarCreateModal :open="showCreate" :day="createDay" @close="showCreate = false" @created="refreshSessions" />
+    <CalendarProposalModal :open="showProposals" @close="showProposals = false" @created="refreshSessions" />
     <CalendarEventModal :event="selectedEvent" @close="selectedEvent = null" />
   </div>
 </template>
@@ -69,6 +71,7 @@ import CalendarDetailPanel from '@/components/calendar/CalendarDetailPanelCompon
 import CalendarAgenda from '@/components/calendar/CalendarAgendaComponent.vue'
 import CalendarCreateModal from '@/components/calendar/CalendarCreateModalComponent.vue'
 import CalendarEventModal from '@/components/calendar/CalendarEventModalComponent.vue'
+import CalendarProposalModal from '@/components/calendar/CalendarProposalModalComponent.vue'
 import '@/components/calendar/calendar.css'
 
 const {
@@ -94,6 +97,7 @@ const {
 
 const selectedEvent = ref(null) // événement dont la fiche est ouverte
 const showCreate = ref(false)
+const showProposals = ref(false)
 const createDay = ref(null) // jour proposé pour la nouvelle séance ({ y, m, d }) ou null
 
 // Depuis le bouton « + » (aucun jour) ou depuis le panneau d'un jour.
@@ -141,6 +145,17 @@ onMounted(load)
   overflow: hidden;
 }
 
+.propose-btn {
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid rgb(var(--accent));
+  border-radius: 8px;
+  background: rgb(var(--white));
+  color: rgb(var(--accent));
+  cursor: pointer;
+}
+
 .view-toggle button {
   padding: 6px 14px;
   font-size: 13px;
@@ -175,6 +190,7 @@ onMounted(load)
 @media (max-width: 600px) {
   .cal-header {
     padding: 12px;
+    flex-wrap: wrap;
   }
   .cal-content {
     padding: 12px;

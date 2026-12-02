@@ -76,7 +76,7 @@
 | ESLint / Prettier (front + back) | Stable — lint vert après revue M-03 (formatDate supprimée, globalThis→window, Reminder.controller normalisé) | 2026-06-14 |
 | Variables d'environnement (.env) | Stable — .env.example racine + serveur + traefik complets, incohérence SMTP corrigée | 2026-06-13 |
 | Envoi d'emails (`helpers/sendEmail.js`) | Stable — [ADD] 2026-10-31 : basculement automatique entre plusieurs providers SMTP (`SMTP_PROVIDERS`), disjoncteur, timeouts ; compatible avec l'ancienne config `SMTP_*` seule. **Non déployé** : prod et preprod n'ont pas `SMTP_PROVIDERS`, donc rien ne change tant que le chart et les secrets ne sont pas mis à jour | 2026-10-31 |
-| Planning (charge + priorisation) | Stable — GET /planning/load + GET /planning/priorities, 22 tests | 2026-06-13 |
+| Planning (charge + priorisation) | Stable — GET /planning/load + GET /planning/priorities ; [IMP] 2026-11-30 : cartes dues triées par urgence d’examen ; [ADD] 2026-11-30 : disponibilités et proposition de séances ; [ADD] 2026-12-02 : vacances (plannings officiels A/B/C synchronisés + plannings privés d'établissement, cours et examens récurrents non générés en vacances) | 2026-12-02 |
 | Middlewares (Auth, errorHandler, sanitize, validate) | Stable — 2026-07-06 : requireRole loggue les refus (F-M8), errorHandler anti log-injection (F-M7), uploads magic bytes via helpers/fileSignature (A08-M2) ; [REF] 2026-09-06 : la limite de taille (10 Mo, codée en dur) de `middlewares/upload.middleware.js` (`/storage/upload`, sous-jacent aux ressources de classe) devient configurable via `MAX_UPLOAD_SIZE_MB` (défaut 20 Mo, `helpers/uploadConfig.js`) — voir entrée dédiée | 2026-09-06 |
 | Tests intégration API (Supertest) | Stable — M-05.08 : 724 tests total (+8 : POST /refresh-token + POST /logout) | 2026-06-16 |
 | Tests unitaires auth (Bcrypt, JWT, RBAC) | Stable — M-05.12 : Auth.middleware (7 tests JWT) + bcrypt User.service (6 tests verifyPassword/setPassword/create) | 2026-06-17 |
@@ -14110,3 +14110,35 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Hypothèses** : « inscrit » = tout compte en base (désactivés et e-mails non validés compris). Aucun changement d'API : total de `GET /users?limit=1`.
 **Vérifié** : tests `adminUsers.store` + `AdminPanels` (63), ESLint, `audit:colors`, `audit:tailwind`, `audit:a11y`, Playwright `pages.spec.js` sur `/admin` (état vide, compteur non chargé).
 **Dette** : pas de détail (actifs, vérifiés, évolution) ; affichage du nombre non vérifié visuellement ni par un test de page.
+
+## [2026-11-30] [IMP] Planning : priorisation des révisions selon les examens
+
+**Fichiers modifiés** : `my_memo_master_api/services/Planning.service.js` · `services/Deadline.service.js` (`subjectId` dans l'exercice des échéances) · `routes/Planning.routes.js` (Swagger) · `test/services/Planning.service.test.js` · `my_memo_master_front/src/components/calendar/CalendarAgendaComponent.vue` · `calendar.css` · `test/components/CalendarAgendaComponent.test.js` (nouveau).
+**Utilisable** : dans l'agenda du calendrier, les cartes dues d'une matière ayant une échéance dans les 14 jours passent en tête et affichent l'échéance et le délai.
+**API** : ajout seul — `exam` ({name, type, dueDate, daysUntil} ou null) sur les items `leitner` de `GET /planning/priorities` ; `test.subjectId` sur `GET /deadlines`.
+**Hypothèses** : la matière d'une échéance est celle de son exercice associé (facultatif) ; fenêtre de 14 jours.
+**Vérifié** : Jest `Planning|Deadline` (80), lint API, Vitest `CalendarAgenda` (3), ESLint des fichiers front touchés, `audit:colors`. Pas de contrôle visuel dans le navigateur.
+**Dette** : échéances sans exercice non prises en compte ; seuls les systèmes dont l'étudiant est propriétaire sont priorisés (pas les systèmes partagés, limite antérieure).
+**Suite prévue** : proposition de séances, puis import/export ICS, puis connexion directe aux agendas.
+
+## [2026-11-30] [ADD] Planning : proposition de séances de révision
+
+**Fichiers créés** : `my_memo_master_api/models/StudyPreference.model.js` · `migrations/20261130000001-create-studypreference.js` · `services/StudyPlanner.service.js` · `test/bdd/study.planner.test.js` · `my_memo_master_front/src/components/calendar/CalendarProposalModalComponent.vue` · `test/components/CalendarProposalModalComponent.test.js`.
+**Fichiers modifiés** : `models/index.js` · `routes/` · `controllers/` · `validators/Planning.*` · `services/Planning.service.js` (`_compareExams`) · `services/UserDataExport.service.js` (+ son test) · `pages/CalendarPage.vue` · `calendar.css` · `stores/planning.js` · `stores/revisionSessions.js` (`createSession` option `silent`) · `e2e-a11y/calendar.spec.js` · `docs/MANUEL_UTILISATION.md`.
+**Utilisable** : bouton « Proposer mes séances » du calendrier ; propositions à cocher, disponibilités réglables.
+**API** : `GET|PUT /planning/preferences`, `GET /planning/proposals?date&time` ; `studyPreference` dans l'export des données personnelles.
+**Hypothèses** : valeurs par défaut validées par l'utilisateur (tous les jours, 18 h – 21 h, 30 min, 1 par jour) ; une séance = un système Leitner ; 30 s par carte sans historique.
+**Vérifié** : Jest complet (3023), Vitest complet (3008), lint API, ESLint des fichiers front touchés, audits couleurs/Tailwind/RGAA, Playwright `calendar.spec.js`, migration up/down sur SQLite seul. Pas testé sur PostgreSQL ni à la main dans le navigateur.
+**Dette** : pas de déplacement d'une proposition avant validation ; cours et séances d'un autre outil ignorés tant que l'import ICS n'existe pas ; systèmes partagés non pris en compte.
+**Suite** : export/import ICS, puis connexion directe aux agendas.
+
+## [2026-12-02] [ADD] Vacances : plannings officiels A/B/C synchronisés, plannings privés d'établissement
+
+**Fichiers créés** : API — `models/HolidaySchedule.model.js` · `migrations/20261202000001-create-holidayschedule.js` · `services/HolidaySchedule.service.js` (CRUD des plannings privés) · `services/HolidaySync.service.js` (synchronisation data.education.gouv.fr) · `services/Holiday.service.js` (choix par l'établissement, filtre des occurrences) · `controllers/HolidaySchedule.controller.js` · `routes/HolidaySchedule.routes.js` · `validators/HolidaySchedule.validators.js` · `jobs/holidaySync.cron.js` · `test/bdd/holidays.test.js` · `test/services/HolidaySync.service.test.js`. Front — `components/classroom/etablissement/EtablissementHolidaysTab.vue` · `test/components/EtablissementHolidaysTab.test.js`.
+**Fichiers modifiés** : `models/Etablissement.model.js` (`holidayScheduleId`) · `models/index.js` · `app.js` (route) · `server.js` (démarrage du cron) · `services/CalendarEvent.service.js` (filtre à la création) · `controllers|routes|validators/Etablissement.*` · front `stores/etablissement.js` · `pages/ClassroomEtablissementView.vue` (onglet « Vacances ») · son test · `docs/MANUEL_UTILISATION.md`.
+**Utilisable** : trois plannings officiels (zones A/B/C) créés et mis à jour par synchronisation (au démarrage puis chaque lundi 04h00) ; un gérant crée des plannings privés et choisit : aucun, une zone ou un planning privé. Les cours et examens récurrents (`type` `cours`/`examen`) ne sont plus générés pendant les vacances ; les révisions et le type `autre` ne sont pas concernés.
+**API** : `GET|POST /holiday-schedules`, `PUT|DELETE /holiday-schedules/:id` (privés, gérant), `POST /holiday-schedules/sync` (admin plateforme) ; `GET|PUT /etablissements/:id/holidays` (`{ scheduleId | null }`).
+**Hypothèses** : « les cours de l'établissement » = groupes créés par le gérant (lien existant `Etablissement.adminId` → `ClassGroup.createdBy`). Périodes = premier au dernier jour sans cours **inclus** (la reprise est le lendemain). Une ville représentative par zone (Lyon A, Lille B, Paris C) ; années scolaire en cours et suivante.
+**Vérifié** : Jest `holidays`, `HolidaySync`, `CalendarEvent`, `Etablissement` + contrôleurs + planificateur (1037), lint API ; Vitest onglet Vacances + vue établissement + store. Appel réel à l'API data.education.gouv.fr vérifié à la main (curl) pour les zones A/B/C. Pas testé : migration sur PostgreSQL, synchronisation réelle depuis le serveur, rendu navigateur de l'onglet, `audit:a11y`/`audit:colors`/Playwright (à lancer avant livraison).
+**Dette** : les événements existants ne sont pas rattrapés (le choix n'agit qu'à la création) ; les dates saisies à la main ne sont pas filtrées ; pas de contrôle de chevauchement entre périodes ; une zone sans données à la première synchronisation reste vide jusqu'au lundi suivant (ou `POST /holiday-schedules/sync`). `holidayScheduleId` sans clé étrangère (voir DECISIONS).
+

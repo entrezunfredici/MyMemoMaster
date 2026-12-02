@@ -55,7 +55,8 @@ export const useRevisionSessionStore = defineStore('revisionSessions', {
       }
     },
 
-    async createSession(payload) {
+    // `silent` : pas de message de succès (création en série, un seul message à la fin).
+    async createSession(payload, { silent = false } = {}) {
       try {
         const resp = await api.post('revision-sessions', payload)
         if (resp?.status !== 201) {
@@ -63,7 +64,7 @@ export const useRevisionSessionStore = defineStore('revisionSessions', {
           return false
         }
         this.sessions.push(resp.data.data)
-        notif.notify('Séance créée.', 'success')
+        if (!silent) notif.notify('Séance créée.', 'success')
         return true
       } catch {
         notif.notify('Erreur lors de la création.', 'error')

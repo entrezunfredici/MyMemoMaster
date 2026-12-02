@@ -47,10 +47,10 @@ beforeEach(() => {
 })
 
 describe('ClassroomEtablissementView — onglets selon le rôle', () => {
-  it('gérant d’établissement : 5 onglets, « Groupes » actif', async () => {
+  it('gérant d’établissement : 6 onglets, « Groupes » actif', async () => {
     const { wrapper } = mountView()
     await flushPromises()
-    expect(tabLabels(wrapper)).toEqual(['Groupes', 'Statistiques', 'Journal', 'Contenu', 'Comptes'])
+    expect(tabLabels(wrapper)).toEqual(['Groupes', 'Statistiques', 'Journal', 'Contenu', 'Vacances', 'Comptes'])
     expect(nav(wrapper).find('.border-primary').text()).toBe('Groupes')
   })
 

@@ -1,4 +1,29 @@
-const { query } = require('express-validator')
+const { body, query } = require('express-validator')
+
+const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
+const toMinutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+
+exports.getProposals = [
+  query('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/).bail().isISO8601({ strict: true }).withMessage('La date doit être au format AAAA-MM-JJ.'),
+  query('time').optional().matches(TIME_REGEX).withMessage("L'heure doit être au format HH:MM.")
+]
+
+exports.savePreferences = [
+  body('days').isArray({ min: 1, max: 7 }).withMessage('Choisissez au moins un jour.'),
+  body('days.*').isInt({ min: 1, max: 7 }).withMessage('Jour invalide.').toInt(),
+  body('startTime').matches(TIME_REGEX).withMessage("L'heure de début doit être au format HH:MM."),
+  body('endTime').matches(TIME_REGEX).withMessage("L'heure de fin doit être au format HH:MM."),
+  body('sessionMinutes').isInt({ min: 10, max: 180 }).withMessage('La durée doit être comprise entre 10 et 180 minutes.').toInt(),
+  body('maxPerDay').isInt({ min: 1, max: 4 }).withMessage('Le maximum par jour doit être compris entre 1 et 4.').toInt(),
+  body('endTime').custom((endTime, { req }) => {
+    const { startTime, sessionMinutes } = req.body
+    if (!TIME_REGEX.test(startTime) || !TIME_REGEX.test(endTime)) return true
+    if (toMinutes(endTime) - toMinutes(startTime) < Number(sessionMinutes)) {
+      throw new Error('La plage horaire doit contenir au moins une séance.')
+    }
+    return true
+  })
+]
 
 exports.getLoad = [
   query('days')

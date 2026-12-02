@@ -14,6 +14,7 @@ const {
   LeitnerReviewSession,
   RevisionSession,
   Reminder,
+  StudyPreference,
   ClassGroupUsers,
   ClassGroup,
   UserBadge,
@@ -98,7 +99,8 @@ class UserDataExportService {
       memberships,
       badges,
       activityDays,
-      gamificationSettings
+      gamificationSettings,
+      studyPreference
     ] =
       await Promise.all([
         this._findLeitnerSystems(userId),
@@ -120,7 +122,8 @@ class UserDataExportService {
           raw: true
         }),
         UserActivityDay.findAll({ where: { userId }, attributes: ['date'], order: [['date', 'ASC']], raw: true }),
-        UserGamificationSettings.findOne({ where: { userId }, attributes: { exclude: ['id', 'userId'] }, raw: true })
+        UserGamificationSettings.findOne({ where: { userId }, attributes: { exclude: ['id', 'userId'] }, raw: true }),
+        StudyPreference.findOne({ where: { userId }, attributes: { exclude: ['id', 'userId'] }, raw: true })
       ])
 
     return {
@@ -142,6 +145,7 @@ class UserDataExportService {
         badges,
         activityDays: activityDays.map((row) => row.date),
         gamificationSettings: gamificationSettings || null,
+        studyPreference: studyPreference || null,
         classGroups: memberships.map((m) => ({ name: m.classGroup?.name ?? null, role: m.role }))
       }
     }

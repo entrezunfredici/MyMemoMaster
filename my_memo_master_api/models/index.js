@@ -59,6 +59,8 @@ models.AiGenerationBatch = require('./AiGenerationBatch.model')(instance)
 models.AiGeneratedCard = require('./AiGeneratedCard.model')(instance)
 models.AiUsageLog = require('./AiUsageLog.model')(instance)
 models.UserOAuthAccount = require('./UserOAuthAccount.model')(instance)
+models.StudyPreference = require('./StudyPreference.model')(instance)
+models.HolidaySchedule = require('./HolidaySchedule.model')(instance)
 
 Object.keys(models).forEach((modelName) => {
   if (models[modelName].associate) {

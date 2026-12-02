@@ -52,8 +52,11 @@
             :class="agendaItemClass(item.type)"
           >
             <span class="agenda-time">{{ itemTime(item) }}</span>
-            <span class="agenda-name">
-              {{ item.name }}{{ item.type === 'leitner' ? ` (${item.cardsDue})` : '' }}
+            <span class="agenda-body">
+              <span class="agenda-name">
+                {{ item.name }}{{ item.type === 'leitner' ? ` (${item.cardsDue})` : '' }}
+              </span>
+              <span v-if="item.exam" class="agenda-exam">{{ examLabel(item.exam) }}</span>
             </span>
           </div>
         </template>
@@ -112,6 +115,12 @@ function agendaItemClass(type) {
   if (type === 'revision_session') return 'agenda-item--revision'
   if (type === 'leitner') return 'agenda-item--leitner'
   return ''
+}
+
+// Raison de la priorité d'un paquet de cartes : « DS maths dans 3 j ».
+function examLabel(exam) {
+  const when = exam.daysUntil === 0 ? "aujourd'hui" : `dans ${exam.daysUntil} j`
+  return `${exam.name} ${when}`
 }
 
 function itemTime(item) {

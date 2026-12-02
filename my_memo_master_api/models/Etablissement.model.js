@@ -29,6 +29,12 @@ module.exports = (instance) => {
         onDelete: 'SET NULL',
         onUpdate: 'CASCADE'
       },
+      // Planning de vacances choisi (officiel A/B/C ou privé), null = aucune vacance. Pas de clé étrangère :
+      // voir la migration create-holidayschedule.
+      holidayScheduleId: {
+        type: DataTypes.INTEGER,
+        allowNull: true
+      },
       createdAt: {
         type: DataTypes.DATE,
         allowNull: false,

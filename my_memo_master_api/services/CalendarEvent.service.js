@@ -1,5 +1,6 @@
 const dayjs = require('dayjs')
 const { CalendarEvent, EventOccurrence, ClassGroupUsers, User } = require('../models/index')
+const HolidayService = require('./Holiday.service')
 
 const DAY_MAP = {
   sunday: 0,
@@ -150,9 +151,14 @@ class CalendarEventService {
       recurrenceRule
     })
 
+    // CHOIX: seules les occurrences générées sont filtrées ; une date saisie à la main reste voulue.
+    const generated =
+      recurrenceMode === 'auto'
+        ? await HolidayService.filterOccurrences(classGroupId, type, this._generateOccurrences(recurrenceRule))
+        : null
     const occurrencesToInsert =
       recurrenceMode === 'auto'
-        ? this._generateOccurrences(recurrenceRule).map((o) => ({ ...o, eventId: event.id }))
+        ? generated.map((o) => ({ ...o, eventId: event.id }))
         : (occurrences || []).map((o) => ({
             date: o.date,
             startTime: o.startTime,

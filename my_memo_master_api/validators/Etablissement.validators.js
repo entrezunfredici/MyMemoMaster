@@ -83,3 +83,11 @@ exports.auditLogs = [
 ]
 
 exports.deleteContent = [idParam, contentTypeParam, contentIdParam]
+
+// Choix du planning de vacances : officiel (zone A/B/C) ou privé de l'établissement ; null = aucun.
+exports.holidays = [
+  idParam,
+  body('scheduleId')
+    .custom((value) => value === null || (Number.isInteger(value) && value >= 1))
+    .withMessage("Le planning de vacances est requis : un identifiant, ou null pour aucune vacance.")
+]

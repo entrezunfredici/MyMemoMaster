@@ -5701,3 +5701,25 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : un bouton « Désactiver le mode zen » apparaît dans le menu principal (nav desktop, feuille « Plus » mobile) uniquement quand le mode zen est actif ; il écrit `zenMode: false` via `badgesStore.updateSettings`.
 **Alternative écartée** : un lien permanent vers les badges dans le menu (contredit l'esprit du mode zen, qui masque tout) ; ajouter le réglage dans la page Réglages (n'élimine pas le problème de découvrabilité).
 **Conséquences** : le menu dépend du store `badges` pour son état zen.
+
+## [2026-11-30] Priorisation des révisions : la matière d'une échéance vient de son exercice
+
+**Contexte** : prioriser les cartes avant un examen demande de relier une échéance à une matière. `Deadline`, `CalendarEvent` et `ClassGroup` n'ont pas de matière.
+**Décision** : chaîne existante `Deadline.testId` → `Test.subjectId` → `LeitnerSystem.subjectId`. Fenêtre de 14 jours ; échéance la plus proche d'abord, DS avant les autres types à date égale, puis nombre de cartes dues. Calcul à la demande, sans stockage.
+**Alternative écartée** : ajouter `subjectId` à `Deadline` (migration et saisie enseignant supplémentaires) ; déduire la matière du nom de l'événement (peu fiable) ; score pondéré mêlant délai et nombre de cartes (moins explicable à l'étudiant).
+**Conséquences** : une échéance sans exercice associé n'influence pas l'ordre. Si c'est trop fréquent, ajouter une matière facultative à l'échéance. La proposition de séances réutilisera cet ordre.
+
+## [2026-11-30] Proposition de séances : algorithme glouton, rien de stocké avant validation
+
+**Contexte** : aider l'étudiant à placer ses révisions d'après les cartes dues, ses cours et ses disponibilités.
+**Décision** : calcul à la demande sur 7 jours, jour par jour : systèmes triés par urgence d'examen puis cartes dues, premier créneau libre, un système par séance. L'acceptation passe par `POST /revision-sessions` existant. La date et l'heure locales sont envoyées par le navigateur. Les cartes non encore dues ne sont pas anticipées, car une session Leitner ne sert que les cartes dues. Disponibilités dans une table dédiée `StudyPreference`.
+**Alternative écartée** : génération par IA (coût, créneaux non garantis, envoi de l'agenda) ; stocker les propositions (à invalider à chaque réponse) ; solveur d'optimisation (disproportionné) ; endpoint d'acceptation en lot (la création unitaire suffit).
+**Conséquences** : les propositions changent avec la pratique. Les créneaux occupés se limitent aux cours et séances de l'app : l'import ICS les complétera dans `StudyPlanner.getProposals`.
+
+## [2026-12-02] Vacances : plannings en base, officiels synchronisés, privés par établissement
+
+**Contexte** : empêcher la génération de cours et d'examens pendant les vacances scolaires. Un établissement suit une zone A/B/C ou un calendrier à lui.
+**Décision** : table `HolidaySchedule` (`periods` JSON, `zone`, `etablissementId`). `etablissementId` NULL = planning officiel, visible de tous : trois lignes (A/B/C) créées et mises à jour par `HolidaySync.service` depuis le jeu de données `fr-en-calendrier-scolaire` de data.education.gouv.fr (`fetch` natif, aucune dépendance ; une ville représentative par zone ; cron au démarrage puis chaque lundi 04h00, lancé par `server.js` pour que les tests n'appellent jamais l'API). `etablissementId` renseigné = planning privé, créé et modifié seulement par le gérant de cet établissement. L'établissement en choisit un (`Etablissement.holidayScheduleId`, NULL = aucune vacance). Dates stockées en jours locaux, bornes incluses (l'API donne la reprise : on retire un jour). Le filtre s'applique à la génération d'occurrences récurrentes des types `cours` et `examen` ; l'établissement d'un groupe est celui dont le gérant l'a créé.
+**Alternative écartée** : zones codées en dur dans un fichier du dépôt (à mettre à jour à la main chaque année) ; mode et périodes personnalisées stockés directement sur l'établissement (pas de plannings partageables ni de zones officielles uniformes) ; une table de périodes séparée (JSON suffisant, périodes toujours lues avec leur planning) ; filtrer à la lecture (les occurrences existantes changeraient sans que le gérant l'ait demandé) ; filtrer aussi les dates saisies à la main (elles sont volontaires).
+**Conséquences** : `holidayScheduleId` n'a pas de clé étrangère, car `HolidaySchedule.etablissementId` référence déjà `Etablissement` et la dépendance circulaire fait échouer le `sync` Sequelize ; le service refuse de supprimer un planning choisi (409). Si l'API change de format ou tombe, la zone garde ses dernières périodes (erreur journalisée, rapport `failed`). Le calendrier n'est pas rétroactif : modifier le choix ne régénère rien. Les « Début des vacances d'été » de l'API sont ignorés tant que la date de reprise n'est pas publiée.
+

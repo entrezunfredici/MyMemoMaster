@@ -55,7 +55,7 @@ class DeadlineService {
             }
           ]
         },
-        { model: Test, as: 'test', attributes: ['testId', 'name'], required: false }
+        { model: Test, as: 'test', attributes: ['testId', 'name', 'subjectId'], required: false }
       ],
       order: [['dueDate', 'ASC']]
     })

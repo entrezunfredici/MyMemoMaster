@@ -194,6 +194,68 @@ describe('getPriorities', () => {
     expect(result.today[2].type).toBe('leitner')
   })
 
+  // Trois systèmes avec des cartes dues : Maths (matière 1), Histoire (2), Anglais (sans matière).
+  function threeSystems(counts) {
+    mockRevisionSession.findAll.mockResolvedValue([])
+    mockLeitnerSystem.findAll.mockResolvedValue([
+      { idSystem: 1, name: 'Maths', subjectId: 1 },
+      { idSystem: 2, name: 'Histoire', subjectId: 2 },
+      { idSystem: 3, name: 'Anglais', subjectId: null }
+    ])
+    mockLeitnerBox.findAll.mockResolvedValue([
+      { idBox: 10, idSystem: 1 },
+      { idBox: 20, idSystem: 2 },
+      { idBox: 30, idSystem: 3 }
+    ])
+    counts.forEach((c) => mockLeitnerCard.count.mockResolvedValueOnce(c))
+  }
+  const inDays = (n) => dayjs().add(n, 'day').format('YYYY-MM-DD')
+  const exam = (name, subjectId, days, type = 'ds') => ({ id: name, name, type, dueDate: inDays(days), test: { subjectId } })
+  const leitnerItems = (result) => result.today.filter((i) => i.type === 'leitner')
+
+  test('getPriorities - examens proches - cartes triées par urgence avec exam renseigné', async () => {
+    mockDeadlineService.findAll.mockResolvedValue([exam('DS maths', 1, 10), exam('DS histoire', 2, 3)])
+    threeSystems([4, 2, 50])
+
+    const items = leitnerItems(await planningService.getPriorities(1))
+
+    expect(items.map((i) => i.name)).toEqual(['Histoire', 'Maths', 'Anglais'])
+    expect(items[0].exam).toEqual({ name: 'DS histoire', type: 'ds', dueDate: inDays(3), daysUntil: 3 })
+    expect(items[2].exam).toBeNull()
+  })
+
+  test('getPriorities - même date - le DS passe avant le devoir', async () => {
+    mockDeadlineService.findAll.mockResolvedValue([exam('Devoir maths', 1, 5, 'devoir'), exam('DS histoire', 2, 5)])
+    threeSystems([9, 1, 0])
+
+    const items = leitnerItems(await planningService.getPriorities(1))
+
+    expect(items.map((i) => i.name)).toEqual(['Histoire', 'Maths'])
+  })
+
+  test('getPriorities - échéance hors fenêtre, passée ou sans exercice - tri par cartes dues', async () => {
+    mockDeadlineService.findAll.mockResolvedValue([
+      exam('Lointain', 1, 15),
+      exam('Passé', 2, -1),
+      { id: 'x', name: 'Sans exercice', type: 'ds', dueDate: inDays(1), test: null }
+    ])
+    threeSystems([2, 7, 5])
+
+    const items = leitnerItems(await planningService.getPriorities(1))
+
+    expect(items.map((i) => i.name)).toEqual(['Histoire', 'Anglais', 'Maths'])
+    expect(items.every((i) => i.exam === null)).toBe(true)
+  })
+
+  test('getPriorities - plusieurs échéances par matière - retient la plus proche, J+14 inclus', async () => {
+    mockDeadlineService.findAll.mockResolvedValue([exam('Tard', 1, 14), exam('Proche', 1, 2), exam('Limite', 2, 14)])
+    threeSystems([1, 1, 0])
+
+    const items = leitnerItems(await planningService.getPriorities(1))
+
+    expect(items.map((i) => i.exam.name)).toEqual(['Proche', 'Limite'])
+  })
+
   test('getPriorities - erreur DeadlineService - non bloquante', async () => {
     mockDeadlineService.findAll.mockRejectedValue(new Error('DB error'))
     mockRevisionSession.findAll.mockResolvedValue([])

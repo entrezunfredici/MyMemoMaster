@@ -13,6 +13,7 @@ jest.mock('../../models/index', () => ({
   LeitnerReviewSession: { findAll: jest.fn() },
   RevisionSession: { findAll: jest.fn() },
   Reminder: { findAll: jest.fn() },
+  StudyPreference: { findOne: jest.fn() },
   ClassGroupUsers: { findAll: jest.fn() },
   ClassGroup: {},
   UserBadge: { findAll: jest.fn() },

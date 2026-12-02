@@ -48,7 +48,11 @@ module.exports = (v1) => {
    *   get:
    *     summary: Liste priorisée des tâches de révision
    *     tags: [Planning]
-   *     description: Retourne les tâches classées en overdue, today et upcoming (7 jours).
+   *     description: >
+   *       Retourne les tâches classées en overdue, today et upcoming (7 jours).
+   *       Les items leitner sont triés par urgence d'examen (échéance à 14 jours au plus,
+   *       reliée à la matière du système par son exercice) et portent
+   *       exam = {name, type, dueDate, daysUntil} ou null.
    *     responses:
    *       200:
    *         description: Objet {overdue, today, upcoming} avec les tâches priorisées
@@ -58,4 +62,76 @@ module.exports = (v1) => {
    *         description: Erreur serveur
    */
   router.get('/priorities', authMiddleware, planning.getPriorities)
+
+  /**
+   * @swagger
+   * /planning/preferences:
+   *   get:
+   *     summary: Disponibilités de l'étudiant (valeurs par défaut si jamais enregistrées)
+   *     tags: [Planning]
+   *     responses:
+   *       200:
+   *         description: Objet {days, startTime, endTime, sessionMinutes, maxPerDay}
+   *       401:
+   *         description: Non authentifié
+   *       500:
+   *         description: Erreur serveur
+   *   put:
+   *     summary: Enregistrer les disponibilités
+   *     tags: [Planning]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [days, startTime, endTime, sessionMinutes, maxPerDay]
+   *             properties:
+   *               days:
+   *                 type: array
+   *                 items: { type: integer, minimum: 1, maximum: 7 }
+   *                 description: 1 = lundi, 7 = dimanche
+   *               startTime: { type: string, example: "18:00" }
+   *               endTime: { type: string, example: "21:00" }
+   *               sessionMinutes: { type: integer, minimum: 10, maximum: 180 }
+   *               maxPerDay: { type: integer, minimum: 1, maximum: 4 }
+   *     responses:
+   *       200:
+   *         description: Disponibilités enregistrées
+   *       400:
+   *         description: Valeurs invalides
+   *       401:
+   *         description: Non authentifié
+   *       500:
+   *         description: Erreur serveur
+   */
+  router.get('/preferences', authMiddleware, planning.getPreferences)
+  router.put('/preferences', authMiddleware, planningValidators.savePreferences, validate, planning.savePreferences)
+
+  /**
+   * @swagger
+   * /planning/proposals:
+   *   get:
+   *     summary: Propositions de séances de révision sur 7 jours (rien n'est enregistré)
+   *     tags: [Planning]
+   *     parameters:
+   *       - in: query
+   *         name: date
+   *         schema: { type: string, example: "2026-11-30" }
+   *         description: Date locale de l'étudiant (défaut, date du serveur)
+   *       - in: query
+   *         name: time
+   *         schema: { type: string, example: "17:45" }
+   *         description: Heure locale de l'étudiant (défaut, heure du serveur)
+   *     responses:
+   *       200:
+   *         description: Objet {proposals, unplacedCards}
+   *       400:
+   *         description: Paramètre invalide
+   *       401:
+   *         description: Non authentifié
+   *       500:
+   *         description: Erreur serveur
+   */
+  router.get('/proposals', authMiddleware, planningValidators.getProposals, validate, planning.getProposals)
 }
