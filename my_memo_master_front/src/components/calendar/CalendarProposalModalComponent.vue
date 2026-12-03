@@ -90,6 +90,7 @@ import { ref, watch } from 'vue'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { usePlanningStore } from '@/stores/planning'
 import { useRevisionSessionStore } from '@/stores/revisionSessions'
+import { useGuidedTourStore } from '@/stores/guidedTour'
 import { notif } from '@/helpers/notif'
 
 const DAY_LABELS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
@@ -101,6 +102,7 @@ const emit = defineEmits(['close', 'created'])
 
 const planningStore = usePlanningStore()
 const revisionStore = useRevisionSessionStore()
+const guidedTourStore = useGuidedTourStore()
 
 const loading = ref(false)
 const busy = ref(false)
@@ -152,6 +154,10 @@ async function accept() {
   }
   busy.value = false
   if (added.length) {
+    // Parcours guidé (étape « Planifiez vos révisions ») : une séance créée valide l'étape,
+    // comme pour le formulaire « + » (no-op si le parcours n'est pas actif).
+    const created = revisionStore.sessions[revisionStore.sessions.length - 1]
+    guidedTourStore.recordLinks({ revisionSessionId: created?.id ?? -1 })
     notif.notify(added.length > 1 ? `${added.length} séances ajoutées.` : 'Séance ajoutée.', 'success')
     emit('created')
   }

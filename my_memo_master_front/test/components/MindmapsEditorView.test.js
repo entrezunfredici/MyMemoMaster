@@ -107,6 +107,22 @@ describe('MindmapsEditorView', () => {
     expect(wrapper.find('.editor-save-status--error').exists()).toBe(false)
   })
 
+  it('parcours adaptatif - le bouton de sortie devient « J’ai terminé de consulter » et émet toujours @back', async () => {
+    const wrapper = mountEditorView({ guided: true })
+    const button = wrapper.find('.editor-back-btn')
+    expect(button.text()).toContain('J’ai terminé de consulter')
+    expect(button.text()).not.toContain('Mes cartes mentales')
+    expect(button.attributes('aria-label')).toContain('je poursuis ma révision')
+    await button.trigger('click')
+    expect(wrapper.emitted('back')).toHaveLength(1)
+  })
+
+  it('mode libre - le libellé historique du bouton de sortie est conservé', () => {
+    const wrapper = mountEditorView()
+    expect(wrapper.find('.editor-back-btn').text()).toContain('Mes cartes mentales')
+    expect(wrapper.find('.editor-back-btn').attributes('aria-label')).toBe('Retour à mes cartes mentales')
+  })
+
   it('le bouton "← Mes cartes mentales" émet @back', async () => {
     const wrapper = mountEditorView()
     await wrapper.find('.editor-back-btn').trigger('click')

@@ -14,6 +14,7 @@ jest.mock('../../jobs/kpiAlert.cron', () => ({ startKpiAlertCron: jest.fn() }))
 jest.mock('../../helpers/logger', () => ({ info: jest.fn(), error: jest.fn(), warn: jest.fn() }))
 
 const bcrypt = require('bcryptjs')
+const dayjs = require('dayjs')
 const {
   syncModels,
   LeitnerSystem,
@@ -30,10 +31,13 @@ const {
   AdaptiveRevisionRun,
   AdaptiveRevisionStep,
   LeitnerAttempt,
+  LeitnerReviewSession,
   instance
 } = require('../../models')
 const service = require('../../services/AdaptiveRevision.service')
 const attemptService = require('../../services/LeitnerAttempt.service')
+const leitnerReviewSessionService = require('../../services/LeitnerReviewSession.service')
+const kpiService = require('../../services/Kpi.service')
 
 const T0 = new Date('2026-12-03T09:00:00.000Z')
 const at = (seconds) => new Date(T0.getTime() + seconds * 1000)
@@ -123,6 +127,7 @@ describe('Parcours de révision adaptative (base réelle)', () => {
     await AdaptiveRevisionRun.destroy({ where: {} })
     await RevisionSession.destroy({ where: {} })
     await TestResult.destroy({ where: {} })
+    await LeitnerReviewSession.destroy({ where: {} })
     await system.update({ idMindMap: map.idMindMap })
   })
 
@@ -321,7 +326,11 @@ describe('Parcours de révision adaptative (base réelle)', () => {
       const stepId = view.nextActivity.stepId
       await service.applyStepEvent(started.runId, stepId, userA.userId, { event: 'start' })
       const done = await service.applyStepEvent(started.runId, stepId, userA.userId, { event: 'complete' })
-      expect(done.nextActivity).toMatchObject({ type: 'TARGETED_RECALL', reasonCode: 'TARGETED_RETRY', parameters: { officialReview: true } })
+      expect(done.nextActivity).toMatchObject({
+        type: 'TARGETED_RECALL',
+        reasonCode: 'TARGETED_RETRY',
+        parameters: { officialReview: true, cardIds: cards.slice(1).map((c) => c.idCard) }
+      })
       const last = await service.applyStepEvent(started.runId, done.nextActivity.stepId, userA.userId, { event: 'skip' })
       expect(last.nextActivity.type).toBe('SUMMARY')
       expect(await typesOf(started.runId)).toEqual(['LEITNER:completed', 'REMEDIATION:completed', 'TARGETED_RECALL:skipped', 'SUMMARY:offered'])
@@ -474,7 +483,9 @@ describe('Parcours de révision adaptative (base réelle)', () => {
       expect(finished).toMatchObject({ status: 'completed', endReason: 'user_finished', nextActivity: null, remainingSeconds: 1500 })
       expect(await service.finishRun(started.runId, userA.userId)).toEqual(finished)
       expect((await stepsOf(started.runId)).pop()).toMatchObject({ activityType: 'SUMMARY', status: 'completed' })
-      expect((await RevisionSession.findOne({ where: { userId: userA.userId } })).isDone).toBe(false)
+      // C-07.07 : un travail réel a eu lieu, la clôture valide donc le créneau d'origine.
+      expect(finished).toMatchObject({ outcome: 'completed', workDone: true, slotValidated: true })
+      expect((await RevisionSession.findOne({ where: { userId: userA.userId } })).isDone).toBe(true)
     })
 
     it('finishRun - motif fourni - conservé', async () => {
@@ -511,6 +522,229 @@ describe('Parcours de révision adaptative (base réelle)', () => {
         statusCode: 409,
         currentState: expect.objectContaining({ status: 'paused', version: 2 })
       })
+    })
+  })
+
+  describe('validation du créneau planifié (C-07.07)', () => {
+    const today = () => dayjs().format('YYYY-MM-DD')
+    const slotDone = async (id) => (await RevisionSession.findByPk(id)).isDone
+    const startRun = async (overrides = {}, body = {}) => {
+      const session = await createSession({ date: today(), ...overrides })
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id, ...body })
+      return { session, started }
+    }
+    const playBlock = async (started, flags) => {
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
+      await answer(started.runId, flags)
+    }
+
+    it('démarrer ou avancer dans un parcours - ne valide jamais le créneau', async () => {
+      const { session, started } = await startRun()
+      expect(await slotDone(session.id)).toBe(false)
+      await playBlock(started, [true, true, true, true, true, true])
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'complete' })
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('finishRun - travail Leitner réel - valide le créneau d\'origine par identifiant, pas les autres créneaux du système', async () => {
+      const { session, started } = await startRun()
+      const sibling = await createSession({ date: today(), name: 'Autre créneau, même système' })
+      await playBlock(started, [true, false])
+
+      const finished = await service.finishRun(started.runId, userA.userId)
+
+      expect(finished).toMatchObject({ status: 'completed', workDone: true, slotValidated: true })
+      expect(await slotDone(session.id)).toBe(true)
+      expect(await slotDone(sibling.id)).toBe(false)
+    })
+
+    it('finishRun - rejoué - ne revalide rien et retourne le même état', async () => {
+      const { session, started } = await startRun()
+      await playBlock(started, [true])
+      const first = await service.finishRun(started.runId, userA.userId)
+      await RevisionSession.update({ isDone: false }, { where: { id: session.id } }) // l'étudiant décoche le créneau
+      expect(await service.finishRun(started.runId, userA.userId)).toMatchObject({ runId: first.runId, status: 'completed' })
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('finishRun - aucun travail effectué - ne valide rien', async () => {
+      const { session, started } = await startRun()
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished).toMatchObject({ outcome: 'no_work', workDone: false, slotValidated: false })
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('finishRun - bloc Leitner terminé sans aucune carte répondue - ne compte pas comme du travail', async () => {
+      const { session, started } = await startRun()
+      await playBlock(started, [])
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'complete' })
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished.workDone).toBe(false)
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('finishRun - motif no_activity - ne valide pas, même s\'il y a eu du travail', async () => {
+      const { session, started } = await startRun()
+      await playBlock(started, [true])
+      const finished = await service.finishRun(started.runId, userA.userId, { endReason: 'no_activity' })
+      expect(finished).toMatchObject({ workDone: true, slotValidated: false })
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('finishRun - motif time_limit avec travail - valide le créneau', async () => {
+      const { session, started } = await startRun()
+      await playBlock(started, [true])
+      await service.finishRun(started.runId, userA.userId, { endReason: 'time_limit' })
+      expect(await slotDone(session.id)).toBe(true)
+    })
+
+    it('finishRun - uniquement une carte mentale consultée jusqu\'au bout - valide le créneau', async () => {
+      const { session, started } = await startRun({}, { chapterIsNew: true })
+      expect(started.nextActivity.type).toBe('MINDMAP')
+      const stepId = started.nextActivity.stepId
+      await service.applyStepEvent(started.runId, stepId, userA.userId, { event: 'start' })
+      await service.applyStepEvent(started.runId, stepId, userA.userId, { event: 'complete' })
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished).toMatchObject({ workDone: true, slotValidated: true })
+      expect(await slotDone(session.id)).toBe(true)
+    })
+
+    it('finishRun - exercice terminé avec un résultat enregistré - valide le créneau', async () => {
+      const { session, started } = await startRun({ idSystem: null, idTest: exerciseTest.testId })
+      const stepId = started.nextActivity.stepId
+      await service.applyStepEvent(started.runId, stepId, userA.userId, { event: 'start' })
+      const result = await TestResult.create({ testId: exerciseTest.testId, userId: userA.userId, score: 5, total: 10, completedAt: new Date(Date.now() + 1000) })
+      await service.applyStepEvent(started.runId, stepId, userA.userId, { event: 'complete', resultReference: result.resultId })
+      await service.finishRun(started.runId, userA.userId)
+      expect(await slotDone(session.id)).toBe(true)
+    })
+
+    it('abandonRun - même avec du travail - ne valide pas le créneau et conserve les résultats', async () => {
+      const { session, started } = await startRun()
+      await playBlock(started, [true, true])
+      const abandoned = await service.abandonRun(started.runId, userA.userId)
+      expect(abandoned).toMatchObject({ status: 'abandoned', outcome: 'abandoned', workDone: true, slotValidated: false })
+      expect(await slotDone(session.id)).toBe(false)
+      expect(await LeitnerAttempt.count({ where: { runId: started.runId } })).toBe(2)
+    })
+
+    it('pauseRun puis resumeRun - ne valident pas le créneau', async () => {
+      const { session, started } = await startRun()
+      await playBlock(started, [true])
+      await service.pauseRun(started.runId, userA.userId)
+      expect(await slotDone(session.id)).toBe(false)
+      await service.resumeRun(started.runId, userA.userId)
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('séance Leitner journalisée pendant un parcours ouvert - le créneau n\'est pas validé avant la clôture', async () => {
+      const { session, started } = await startRun()
+      await playBlock(started, [true, true])
+      // Ce que fait la page de session Leitner à la fin d'un bloc (completed: true).
+      await leitnerReviewSessionService.create({ userId: userA.userId, idSystem: system.idSystem, cardsReviewed: 2, durationSeconds: 60, completed: true })
+      expect(await slotDone(session.id)).toBe(false)
+
+      await service.finishRun(started.runId, userA.userId)
+      expect(await slotDone(session.id)).toBe(true)
+    })
+
+    it('pratique libre du jour - valide les créneaux sans parcours, jamais celui d\'un parcours ouvert', async () => {
+      const { session: guarded } = await startRun()
+      const free = await createSession({ date: today(), name: 'Créneau sans parcours' })
+
+      await leitnerReviewSessionService.create({ userId: userA.userId, idSystem: system.idSystem, cardsReviewed: 1, durationSeconds: 30, completed: true })
+
+      expect(await slotDone(free.id)).toBe(true)
+      expect(await slotDone(guarded.id)).toBe(false)
+    })
+
+    it('parcours en pause - protège aussi son créneau de la validation automatique', async () => {
+      const { session, started } = await startRun()
+      await service.pauseRun(started.runId, userA.userId)
+      await leitnerReviewSessionService.create({ userId: userA.userId, idSystem: system.idSystem, cardsReviewed: 1, durationSeconds: 30, completed: true })
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('après un parcours clôturé sans travail - une pratique libre valide le créneau (comportement historique)', async () => {
+      const { session, started } = await startRun()
+      await service.finishRun(started.runId, userA.userId)
+      expect(await slotDone(session.id)).toBe(false)
+
+      await leitnerReviewSessionService.create({ userId: userA.userId, idSystem: system.idSystem, cardsReviewed: 1, durationSeconds: 30, completed: true })
+      expect(await slotDone(session.id)).toBe(true)
+    })
+
+    it('mode libre sans aucun parcours - la pratique valide le créneau du jour comme avant', async () => {
+      const session = await createSession({ date: today() })
+      await leitnerReviewSessionService.create({ userId: userA.userId, idSystem: system.idSystem, cardsReviewed: 1, durationSeconds: 30, completed: true })
+      expect(await slotDone(session.id)).toBe(true)
+    })
+  })
+
+  describe('issue du parcours et bilan', () => {
+    const run = async (overrides = {}, body = {}) => {
+      const session = await createSession({ date: '2026-12-03', ...overrides })
+      return service.startRun(userA.userId, { revisionSessionId: session.id, ...body })
+    }
+
+    it('parcours ouvert - aucune issue', async () => {
+      const started = await run()
+      expect(started.outcome).toBeUndefined()
+      expect((await service.getSummary(started.runId, userA.userId)).outcome).toBeNull()
+    })
+
+    it('travail terminé puis bilan atteint - issue « completed »', async () => {
+      const { started } = { started: await run() }
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
+      await answer(started.runId, [true, true, true, true, true, true])
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'complete' })
+      await service.finishRun(started.runId, userA.userId)
+      const summary = await service.getSummary(started.runId, userA.userId)
+      expect(summary).toMatchObject({ status: 'completed', outcome: 'completed', workDone: true, slotValidated: true })
+    })
+
+    it('travail réel mais clôture avant la fin des activités - issue « partial »', async () => {
+      const started = await run()
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
+      await answer(started.runId, [true, false])
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: true })
+    })
+
+    it('rien d\'utile à proposer - issue « no_activity_needed », créneau non validé', async () => {
+      const started = await run({}, { allocatedSeconds: 60 })
+      expect(started.nextActivity).toMatchObject({ type: 'SUMMARY', reasonCode: 'NO_PRIORITY_ACTIVITY' })
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished).toMatchObject({ outcome: 'no_activity_needed', workDone: false, slotValidated: false })
+    })
+
+    it('séance sans ressource - issue « no_work », pas « no_activity_needed »', async () => {
+      const started = await run({ idSystem: null })
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished.outcome).toBe('no_work')
+    })
+
+    it('GET du parcours terminé - expose l\'issue sans recalcul de décision', async () => {
+      const started = await run()
+      await answer(started.runId, [true])
+      await service.finishRun(started.runId, userA.userId)
+      expect(await service.getRun(started.runId, userA.userId)).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: true })
+    })
+  })
+
+  describe('KPI de temps de révision', () => {
+    it('un parcours et ses étapes - n\'ajoutent aucune minute : seules les mesures réelles comptent', async () => {
+      await LeitnerReviewSession.create({ userId: userA.userId, idSystem: system.idSystem, cardsReviewed: 3, durationSeconds: 120, completed: true })
+      const before = (await kpiService.getMyKpis(userA.userId)).revision.totalMinutes
+      expect(before).toBe(2)
+
+      const session = await createSession({ date: '2026-12-03' })
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id, allocatedSeconds: 1800 })
+      await answer(started.runId, [true, false])
+      expect((await kpiService.getMyKpis(userA.userId)).revision.totalMinutes).toBe(2)
+
+      await service.finishRun(started.runId, userA.userId)
+      expect((await kpiService.getMyKpis(userA.userId)).revision.totalMinutes).toBe(2)
     })
   })
 })

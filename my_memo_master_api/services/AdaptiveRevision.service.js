@@ -105,6 +105,22 @@ class AdaptiveRevisionService {
   }
 
   /**
+   * Parcours ouverts (actifs ou en pause) de l'utilisateur, pour afficher « Reprendre ma révision » sur les séances
+   * qui en ont déjà un. Ne retourne jamais ceux d'un autre utilisateur.
+   *
+   * @param {number} userId - Propriétaire
+   * @returns {Promise<Array<{ runId: number, revisionSessionId: number|null, status: string }>>} Du plus récent au plus ancien
+   */
+  async listOpenRuns(userId) {
+    const runs = await AdaptiveRevisionRun.findAll({
+      attributes: ['id', 'revisionSessionId', 'status'],
+      where: { userId, status: [RUN_STATUS.ACTIVE, RUN_STATUS.PAUSED] },
+      order: [['id', 'DESC']]
+    })
+    return runs.map((run) => ({ runId: run.id, revisionSessionId: run.revisionSessionId, status: run.status }))
+  }
+
+  /**
    * Lit l'état d'un parcours (lecture seule : ne recalcule aucune décision).
    *
    * @param {number} runId - Parcours
@@ -194,12 +210,14 @@ class AdaptiveRevisionService {
   }
 
   /**
-   * Clôture le parcours. Idempotent. La validation du créneau planifié n'est pas faite ici (C-07.07).
+   * Clôture le parcours. Idempotent. Si au moins une activité pédagogique a réellement été effectuée, le créneau
+   * planifié d'origine est validé (`isDone`) par son identifiant, dans la même transaction. Un motif `no_activity`, une
+   * pause, un abandon ou une clôture sans aucun travail ne valident rien (spec §10.4).
    *
    * @param {number} runId - Parcours
    * @param {number} userId - Propriétaire
    * @param {object} [options] - { expectedVersion?, endReason? } (endReason : 'user_finished' par défaut)
-   * @returns {Promise<object>} Vue du parcours
+   * @returns {Promise<object>} Vue du parcours, avec `outcome`, `workDone` et `slotValidated`
    * @throws {Error} statusCode 404, 409
    */
   async finishRun(runId, userId, options = {}) {
@@ -225,7 +243,8 @@ class AdaptiveRevisionService {
    *
    * @param {number} runId - Parcours
    * @param {number} userId - Propriétaire
-   * @returns {Promise<object>} { runId, status, endReason, effort, success, activities, skippedActivities, mastery, remaining }
+   * @returns {Promise<object>} { runId, status, endReason, outcome, workDone, slotValidated, effort, success, activities,
+   *   skippedActivities, mastery, remaining }
    * @throws {Error} statusCode 404 si le parcours n'existe pas ou n'appartient pas à l'utilisateur
    */
   async getSummary(runId, userId) {
@@ -271,6 +290,7 @@ class AdaptiveRevisionService {
       runId: run.id,
       status: run.status,
       endReason: run.endReason || null,
+      ...(await this._closure(run, steps)),
       effort: {
         activeSeconds: (run.activeElapsedSeconds || 0) + this._activeDelta(run, now),
         cardsProcessed: attemptedCardIds.length,
@@ -318,6 +338,7 @@ class AdaptiveRevisionService {
 
     let nextDecision = null
     let nextSequence = null
+    let validateSlot = false
     if (event === RUN_EVENT.RESUME) {
       runChanges.activeSince = now
       const resumed = { ...run.get({ plain: true }), ...runChanges }
@@ -341,10 +362,24 @@ class AdaptiveRevisionService {
       if (event === RUN_EVENT.FINISH && current && current.activityType === ACTIVITY.SUMMARY && current.status === STEP_STATUS.OFFERED) {
         stepOps.push([current, { status: STEP_STATUS.COMPLETED, startedAt: now, endedAt: now }])
       }
+      // CHOIX: le serveur vérifie lui-même qu'un travail a eu lieu, sans se fier au motif envoyé par le client
+      // RAISON: un client ne doit pas pouvoir valider un créneau sans avoir rien fait (spec §10.4) ; `no_activity`
+      // reste un moyen explicite de clôturer sans valider.
+      validateSlot =
+        event === RUN_EVENT.FINISH &&
+        endReason !== 'no_activity' &&
+        Boolean(run.revisionSessionId) &&
+        (await this._hasWorkDone(run, steps))
     }
 
     await instance.transaction(async (transaction) => {
       for (const [stepRow, changes] of stepOps) await stepRow.update(changes, { transaction })
+      if (validateSlot) {
+        await RevisionSession.update(
+          { isDone: true },
+          { where: { id: run.revisionSessionId, userId: run.userId, isDone: false }, transaction }
+        )
+      }
       if (nextDecision) {
         const created = await this._createStep(run.id, nextSequence, nextDecision, run, transaction)
         runChanges.currentStepId = created.id
@@ -352,6 +387,41 @@ class AdaptiveRevisionService {
       await this._bumpRun(run, runChanges, transaction)
     })
     return await this.getRun(run.id, userId)
+  }
+
+  // Travail réellement effectué dans le parcours (spec §10.4) : une consultation de carte mentale terminée, un exercice
+  // terminé, ou au moins une carte répondue. Un clic « Continuer » sans carte traitée ne compte pas.
+  async _hasWorkDone(run, steps) {
+    const consulted = steps.some(
+      (s) => [ACTIVITY.MINDMAP, ACTIVITY.REMEDIATION, ACTIVITY.EXERCISE].includes(s.activityType) && s.status === STEP_STATUS.COMPLETED
+    )
+    if (consulted) return true
+    const { attemptedCardIds } = await leitnerAttemptService.getRunAttempts(run.id, run.userId)
+    return attemptedCardIds.length > 0
+  }
+
+  // Issue d'un parcours terminé, pour distinguer l'effort accompli de la réussite et ne jamais confondre une séance
+  // complète avec la maîtrise du chapitre :
+  //   completed          travail réel, le moteur n'avait plus rien d'utile à proposer (bilan atteint)
+  //   partial            travail réel, mais clôturé avant la fin des activités proposées
+  //   no_activity_needed aucune activité prioritaire à proposer (rien de dû, rien d'utile)
+  //   no_work            clôturé sans aucun travail effectué
+  //   abandoned          abandonné (les résultats déjà enregistrés sont conservés)
+  // `null` tant que le parcours est actif ou en pause. `slotValidated` : le créneau d'origine est marqué fait.
+  async _closure(run, steps) {
+    const workDone = await this._hasWorkDone(run, steps)
+    const terminal = [RUN_STATUS.COMPLETED, RUN_STATUS.ABANDONED].includes(run.status)
+    let outcome = null
+    if (run.status === RUN_STATUS.ABANDONED) {
+      outcome = 'abandoned'
+    } else if (terminal) {
+      const last = steps[steps.length - 1]
+      const atSummary = Boolean(last) && last.activityType === ACTIVITY.SUMMARY
+      if (workDone) outcome = atSummary ? 'completed' : 'partial'
+      else outcome = atSummary && last.reasonCode === 'NO_PRIORITY_ACTIVITY' ? 'no_activity_needed' : 'no_work'
+    }
+    const slot = run.revisionSessionId ? await RevisionSession.findByPk(run.revisionSessionId) : null
+    return { outcome, workDone, slotValidated: Boolean(slot && slot.isDone) }
   }
 
   // Mise à jour conditionnelle : une requête concurrente a déjà modifié le parcours si 0 ligne est touchée.
@@ -410,6 +480,7 @@ class AdaptiveRevisionService {
       chapterIsNew: run.chapterIsNew === true,
       dueCards: dueCardIds,
       hasFailedCards: failedCardIds.length > 0,
+      failedCardIds,
       failedCardsDueNow: failedCardIds.some((id) => dueSet.has(id)),
       applicationRate: hasExercise ? await this._applicationRate(run) : null,
       exercise: hasExercise ? {} : null
@@ -618,6 +689,11 @@ class AdaptiveRevisionService {
     // Aucune activité n'est proposée hors d'un parcours actif (en pause, terminé ou abandonné).
     const open =
       run.status === RUN_STATUS.ACTIVE && current && [STEP_STATUS.OFFERED, STEP_STATUS.IN_PROGRESS].includes(current.status)
+    // Un parcours terminé ou abandonné expose son issue ; un parcours ouvert n'a pas encore d'issue.
+    const closure =
+      run.status === RUN_STATUS.COMPLETED || run.status === RUN_STATUS.ABANDONED
+        ? await this._closure(run, await this._loadSteps(run.id))
+        : {}
     return {
       runId: run.id,
       version: run.version,
@@ -625,6 +701,7 @@ class AdaptiveRevisionService {
       allocatedSeconds: run.allocatedSeconds,
       remainingSeconds: this._remainingSeconds(run, this._now()),
       endReason: run.endReason || null,
+      ...closure,
       nextActivity: open
         ? {
             stepId: current.id,

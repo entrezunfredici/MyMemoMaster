@@ -11,6 +11,8 @@ const props = defineProps({
   diagramMeta: { type: Object, default: null },
   mapPayload: { type: Object, default: null },
   subjects: { type: Array, default: () => [] },
+  // Parcours de révision adaptative : le bouton de sortie termine la consultation et poursuit la révision.
+  guided: { type: Boolean, default: false },
 })
 const emit = defineEmits(['back'])
 const mindmapStore = useMindMapBuilderStore()
@@ -147,7 +149,11 @@ onBeforeUnmount(() => {
 <template>
   <div class="editor-view">
     <div class="editor-topbar">
-      <button class="editor-back-btn" aria-label="Retour à mes cartes mentales" @click="emit('back')">←<span class="editor-back-label"> Mes cartes mentales</span></button>
+      <button
+        class="editor-back-btn"
+        :aria-label="guided ? 'J’ai terminé de consulter la carte mentale et je poursuis ma révision' : 'Retour à mes cartes mentales'"
+        @click="emit('back')"
+      >←<span class="editor-back-label">{{ guided ? ' J’ai terminé de consulter' : ' Mes cartes mentales' }}</span></button>
       <span class="editor-map-name">{{ currentDiagramMeta?.mmName || 'Nouvelle carte' }}</span>
       <span v-if="isSaving" class="editor-save-status">Sauvegarde…</span>
       <span v-else-if="saveHasFailed" class="editor-save-status editor-save-status--error">

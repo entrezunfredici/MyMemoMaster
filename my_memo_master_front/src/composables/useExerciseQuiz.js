@@ -19,6 +19,9 @@ export function useExerciseQuiz({ test, questions }) {
   const results = reactive([])
   const correctCount = ref(0)
   const resultsShown = ref(false)
+  // Identifiant du dernier résultat enregistré par l'API : un parcours de révision adaptative le référence pour
+  // terminer l'étape (le score vient du serveur, jamais du navigateur).
+  const lastResultId = ref(null)
 
   // Chronométrage du temps réellement passé sur le quiz (alimente le KPI « Temps total de révision ») —
   // démarré quand les questions deviennent interactives, pas pendant le chargement de la page ni
@@ -51,6 +54,7 @@ export function useExerciseQuiz({ test, questions }) {
       results.push(resultMap[q.idQuestion] ?? { correct: false, correctAnswer: '—' })
     })
     correctCount.value = result.score
+    lastResultId.value = result.resultId ?? null
     resultsShown.value = true
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -61,5 +65,5 @@ export function useExerciseQuiz({ test, questions }) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  return { states, results, correctCount, resultsShown, start, submit, reset }
+  return { states, results, correctCount, resultsShown, lastResultId, start, submit, reset }
 }

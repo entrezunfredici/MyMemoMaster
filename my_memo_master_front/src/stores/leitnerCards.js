@@ -88,9 +88,11 @@ export const useLeitnerCardStore = defineStore('leitnerCards', {
       }
     },
 
-    async submitResponse(cardId, studentAnswer) {
+    // runId (facultatif) : parcours de révision adaptative auquel rattacher la réponse. Absent, l'appel est celui du mode libre.
+    async submitResponse(cardId, studentAnswer, runId = null) {
       try {
-        const resp = await api.post('leitnercards/response', { cardId, studentAnswer }, { timeout: 90000 })
+        const body = runId ? { cardId, studentAnswer, runId } : { cardId, studentAnswer }
+        const resp = await api.post('leitnercards/response', body, { timeout: 90000 })
         if (resp.status !== 200) {
           notif.notify(resp.data?.message || 'Erreur lors de la correction.', 'error')
           return false

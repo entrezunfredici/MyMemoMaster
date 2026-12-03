@@ -8,7 +8,8 @@ jest.mock('../../models/index', () => ({
     findOne: jest.fn(),
     create: jest.fn(),
     update: jest.fn()
-  }
+  },
+  AdaptiveRevisionRun: { findAll: jest.fn().mockResolvedValue([]) }
 }))
 
 jest.mock('../../helpers/logger', () => ({ info: jest.fn(), error: jest.fn(), warn: jest.fn() }))
@@ -195,7 +196,34 @@ describe('RevisionSession Service', () => {
       const count = await RevisionSessionService.validateMatchingSessions({ userId: 1 })
 
       expect(models.RevisionSession.update).not.toHaveBeenCalled()
+      expect(models.AdaptiveRevisionRun.findAll).not.toHaveBeenCalled()
       expect(count).toBe(0)
+    })
+
+    // C-07.07 : un créneau couvert par un parcours adaptatif ouvert attend la clôture du parcours.
+    it('parcours adaptatifs ouverts — exclut leurs créneaux de la validation, par identifiant', async () => {
+      models.AdaptiveRevisionRun.findAll.mockResolvedValueOnce([{ revisionSessionId: 3 }, { revisionSessionId: 8 }])
+      models.RevisionSession.update.mockResolvedValue([1])
+
+      const count = await RevisionSessionService.validateMatchingSessions({ userId: 1, idSystem: 5 })
+
+      expect(models.AdaptiveRevisionRun.findAll).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ userId: 1, status: ['active', 'paused'] }) })
+      )
+      const where = models.RevisionSession.update.mock.calls[0][1].where
+      expect(where).toMatchObject({ userId: 1, date: TODAY, isDone: false, idSystem: 5 })
+      const notIn = Object.getOwnPropertySymbols(where.id).map((symbol) => where.id[symbol])
+      expect(notIn).toEqual([[3, 8]])
+      expect(count).toBe(1)
+    })
+
+    it('aucun parcours ouvert — la requête reste exactement celle du mode libre', async () => {
+      models.AdaptiveRevisionRun.findAll.mockResolvedValueOnce([])
+      models.RevisionSession.update.mockResolvedValue([1])
+
+      await RevisionSessionService.validateMatchingSessions({ userId: 1, idTest: 7 })
+
+      expect(models.RevisionSession.update.mock.calls[0][1].where).toEqual({ userId: 1, date: TODAY, isDone: false, idTest: 7 })
     })
 
     it('aucune séance correspondante — retourne 0', async () => {

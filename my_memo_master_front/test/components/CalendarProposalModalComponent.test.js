@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import CalendarProposalModalComponent from '@/components/calendar/CalendarProposalModalComponent.vue'
 import { api } from '@/helpers/api'
+import { useGuidedTourStore } from '@/stores/guidedTour'
 
 vi.mock('@/helpers/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
 vi.mock('@/helpers/notif', () => ({ notif: { notify: vi.fn() } }))
@@ -55,6 +56,48 @@ describe('CalendarProposalModalComponent', () => {
     })
     expect(wrapper.emitted('created')).toHaveLength(1)
     expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('parcours guidé actif — valider des séances proposées valide l’étape de planification', async () => {
+    mockApi([proposal('2026-11-30', 'Maths'), proposal('2026-12-01', 'Histoire')])
+    api.post
+      .mockResolvedValueOnce({ status: 201, data: { data: { id: 7 } } })
+      .mockResolvedValueOnce({ status: 201, data: { data: { id: 8 } } })
+    const tour = useGuidedTourStore()
+    tour.start()
+    tour.stepIndex = 3
+    const wrapper = await mountOpen()
+
+    await wrapper.find('.btn-submit').trigger('click')
+    await flushPromises()
+
+    expect(tour.links.revisionSessionId).toBe(8)
+    expect(tour.currentStepDone).toBe(true)
+  })
+
+  it('parcours guidé inactif — aucun lien enregistré', async () => {
+    mockApi([proposal('2026-11-30', 'Maths')])
+    const tour = useGuidedTourStore()
+    const wrapper = await mountOpen()
+
+    await wrapper.find('.btn-submit').trigger('click')
+    await flushPromises()
+
+    expect(tour.links.revisionSessionId).toBeNull()
+  })
+
+  it('échec complet de la création — l’étape n’est pas validée', async () => {
+    mockApi([proposal('2026-11-30', 'Maths')])
+    api.post.mockResolvedValue({ status: 500, data: {} })
+    const tour = useGuidedTourStore()
+    tour.start()
+    tour.stepIndex = 3
+    const wrapper = await mountOpen()
+
+    await wrapper.find('.btn-submit').trigger('click')
+    await flushPromises()
+
+    expect(tour.links.revisionSessionId).toBeNull()
   })
 
   it('échec en cours de route — garde seulement les séances non créées', async () => {

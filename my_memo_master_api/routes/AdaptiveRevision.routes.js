@@ -54,6 +54,24 @@ module.exports = (router) => {
 
   /**
    * @swagger
+   * /adaptive-revisions/open:
+   *   get:
+   *     summary: Lister les parcours ouverts (actifs ou en pause) de l'utilisateur
+   *     description: Permet d'afficher « Reprendre ma révision » sur les séances qui ont déjà un parcours.
+   *     tags: [AdaptiveRevisions]
+   *     responses:
+   *       200:
+   *         description: Liste de { runId, revisionSessionId, status }, du plus récent au plus ancien
+   *       401:
+   *         description: Non authentifié
+   *       500:
+   *         description: Erreur serveur
+   */
+  // Déclarée avant /:runId : « open » ne doit pas être lu comme un identifiant de parcours.
+  router.get('/adaptive-revisions/open', authMiddleware, adaptiveRevision.listOpen)
+
+  /**
+   * @swagger
    * /adaptive-revisions/{runId}:
    *   get:
    *     summary: Lire l'état d'un parcours (aucune décision recalculée)

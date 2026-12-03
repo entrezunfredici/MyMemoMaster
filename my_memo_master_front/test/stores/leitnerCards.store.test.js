@@ -73,6 +73,32 @@ describe('useLeitnerCardStore', () => {
     expect(result).toBe(true)
   })
 
+  it('submitResponse - sans runId - corps historique inchangé (mode libre)', async () => {
+    mockPost.mockResolvedValueOnce({ status: 200, data: { success: true, newLevel: 2 } })
+
+    await useLeitnerCardStore().submitResponse(1, 'Paris')
+
+    expect(mockPost).toHaveBeenCalledWith('leitnercards/response', { cardId: 1, studentAnswer: 'Paris' }, { timeout: 90000 })
+  })
+
+  it('submitResponse - avec runId - le rattache au parcours de révision adaptative', async () => {
+    mockPost.mockResolvedValueOnce({ status: 200, data: { success: true, newLevel: 2 } })
+
+    await useLeitnerCardStore().submitResponse(1, 'Paris', 12)
+
+    expect(mockPost).toHaveBeenCalledWith('leitnercards/response', { cardId: 1, studentAnswer: 'Paris', runId: 12 }, { timeout: 90000 })
+  })
+
+  it('submitResponse - parcours refusé par le serveur - affiche son message et retourne false', async () => {
+    mockPost.mockResolvedValueOnce({ status: 409, data: { message: "Le parcours n'est pas actif." } })
+    const store = useLeitnerCardStore()
+
+    expect(await store.submitResponse(1, 'Paris', 12)).toBe(false)
+
+    expect(mockNotify).toHaveBeenCalledWith("Le parcours n'est pas actif.", 'error')
+    expect(store.lastCorrection).toBeNull()
+  })
+
   it('submitResponse - mauvaise réponse - success false, niveau retombé à 1', async () => {
     const correction = { success: false, score: 0.1, newLevel: 1, correction: 'Paris', explanation: 'Incorrect.', decision_zone: 'low' }
     mockPost.mockResolvedValueOnce({ status: 200, data: correction })

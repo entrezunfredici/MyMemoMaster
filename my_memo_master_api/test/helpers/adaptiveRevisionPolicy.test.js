@@ -275,6 +275,23 @@ describe('nextActivity - rappel ciblé', () => {
     expect(result.parameters.officialReview).toBe(false)
   })
 
+  it('nextActivity - rappel ciblé officiel - ne propose que les cartes échouées encore dues', () => {
+    const context = makeContext({ hasFailedCards: true, failedCardsDueNow: true, failedCardIds: [2, 3, 4], dueCards: [{ id: 3 }, { id: 9 }] })
+    const result = nextActivity(context, afterRemediation)
+    expect(result.parameters).toEqual({ officialReview: true, cardIds: [3] })
+  })
+
+  it('nextActivity - rappel ciblé en entraînement séparé - propose toutes les cartes échouées', () => {
+    const context = makeContext({ hasFailedCards: true, practiceOnlyModeAvailable: true, failedCardIds: [2, 3], dueCards: [] })
+    const result = nextActivity(context, afterRemediation)
+    expect(result.parameters).toEqual({ officialReview: false, cardIds: [2, 3] })
+  })
+
+  it('nextActivity - rappel ciblé sans liste d identifiants fournie - cardIds vide (aucune borne)', () => {
+    const context = makeContext({ hasFailedCards: true, failedCardsDueNow: true, dueCards: [] })
+    expect(nextActivity(context, afterRemediation).parameters.cardIds).toEqual([])
+  })
+
   // ARE-UT-09
   it('nextActivity - cartes échouées non dues et pas de mode entraînement - pas de rappel anticipé officiel', () => {
     const context = makeContext({ hasFailedCards: true, dueCards: [] })

@@ -31,6 +31,16 @@
             Système de Leitner lié : <strong>{{ event.session.leitnerSystem.name }}</strong>
           </p>
           <p v-else class="detail-modal__info">Aucun système de Leitner lié.</p>
+          <!-- Parcours de révision adaptative : le serveur choisit les activités. Les outils restent accessibles directement. -->
+          <button
+            v-if="canGuide(event.session)"
+            type="button"
+            class="btn-submit"
+            data-testid="guided-start"
+            @click="launch(event.session)"
+          >
+            {{ label(event.session) }}
+          </button>
           <button
             v-if="event.session.leitnerSystem"
             type="button"
@@ -57,10 +67,12 @@
 <script setup>
 // Fiche d'un événement du calendrier : type, séance de révision (horaires, système, lancement), rappels.
 // Rendue dans `.calendar-page` : ses classes viennent de calendar.css.
+import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import ReminderWidget from '@/components/ReminderWidget.vue'
 import { eventTypeLabel, formatSessionDate } from '@/helpers/calendar'
+import { useStartGuidedRevision } from '@/composables/useStartGuidedRevision'
 
 defineProps({
   // Événement affiché (voir useCalendar) ; null = fenêtre fermée
@@ -69,6 +81,8 @@ defineProps({
 defineEmits(['close'])
 
 const router = useRouter()
+const { canGuide, label, launch, loadOpenRuns } = useStartGuidedRevision()
+onMounted(loadOpenRuns)
 
 function launchSession(idSystem) {
   router.push({ name: 'flashcardssession', params: { systemId: idSystem } })

@@ -123,6 +123,7 @@ describe('API — parcours de révision adaptative', () => {
     it('toutes les routes - sans jeton - répondent 401', async () => {
       const calls = [
         request(app).post(API).send({}),
+        request(app).get(`${API}/open`),
         request(app).get(`${API}/1`),
         request(app).post(`${API}/1/steps/1/events`).send({ event: 'start' }),
         request(app).post(`${API}/1/pause`),
@@ -164,6 +165,47 @@ describe('API — parcours de révision adaptative', () => {
     it('POST /:runId/finish - motif inconnu - répond 400', async () => {
       const response = await request(app).post(`${API}/1/finish`).set(auth(userA.userId)).send({ endReason: 'pour rire' })
       expect(response.status).toBe(400)
+    })
+  })
+
+  describe('parcours ouverts', () => {
+    const listOpen = (userId) => request(app).get(`${API}/open`).set(auth(userId))
+
+    it('GET /open - liste les parcours actifs et en pause du propriétaire, du plus récent au plus ancien', async () => {
+      const first = await createSession()
+      const second = await createSession({ name: 'Deuxième séance' })
+      const { body: a } = await start(userA.userId, { revisionSessionId: first.id })
+      const { body: b } = await start(userA.userId, { revisionSessionId: second.id })
+      await request(app).post(`${API}/${a.runId}/pause`).set(auth(userA.userId)).send({})
+
+      const response = await listOpen(userA.userId)
+
+      expect(response.status).toBe(200)
+      expect(response.body).toEqual([
+        { runId: b.runId, revisionSessionId: second.id, status: 'active' },
+        { runId: a.runId, revisionSessionId: first.id, status: 'paused' },
+      ])
+    })
+
+    it('GET /open - parcours terminés ou abandonnés - non listés', async () => {
+      const done = await createSession()
+      const gone = await createSession({ name: 'Abandonnée' })
+      const { body: a } = await start(userA.userId, { revisionSessionId: done.id })
+      const { body: b } = await start(userA.userId, { revisionSessionId: gone.id })
+      await request(app).post(`${API}/${a.runId}/finish`).set(auth(userA.userId)).send({})
+      await request(app).post(`${API}/${b.runId}/abandon`).set(auth(userA.userId)).send({})
+
+      expect((await listOpen(userA.userId)).body).toEqual([])
+    })
+
+    it('GET /open - parcours de quelqu’un d’autre - jamais retournés', async () => {
+      const session = await createSession()
+      await start(userA.userId, { revisionSessionId: session.id })
+      expect((await listOpen(userB.userId)).body).toEqual([])
+    })
+
+    it('GET /open - ne se confond pas avec un identifiant de parcours (pas de 400)', async () => {
+      expect((await listOpen(userA.userId)).status).toBe(200)
     })
   })
 
@@ -288,6 +330,21 @@ describe('API — parcours de révision adaptative', () => {
       expect(first.status).toBe(200)
       expect(first.body).toMatchObject({ status: 'completed', endReason: 'time_limit' })
       expect((await post(userA.userId, started.runId, 'finish')).body).toEqual(first.body)
+    })
+
+    it('finish - avec du travail - répond l issue et valide le créneau d origine ; sans travail - ne le valide pas', async () => {
+      const worked = await createSession()
+      const { body: startedWorked } = await start(userA.userId, { revisionSessionId: worked.id })
+      await answer(startedWorked.runId, [true, false])
+      const done = await post(userA.userId, startedWorked.runId, 'finish')
+      expect(done.body).toMatchObject({ status: 'completed', outcome: 'partial', workDone: true, slotValidated: true })
+      expect((await RevisionSession.findByPk(worked.id)).isDone).toBe(true)
+
+      const idle = await createSession()
+      const { body: startedIdle } = await start(userA.userId, { revisionSessionId: idle.id })
+      const none = await post(userA.userId, startedIdle.runId, 'finish')
+      expect(none.body).toMatchObject({ outcome: 'no_work', workDone: false, slotValidated: false })
+      expect((await RevisionSession.findByPk(idle.id)).isDone).toBe(false)
     })
 
     it('abandon - conserve les tentatives ; reprise ensuite - répond 409', async () => {

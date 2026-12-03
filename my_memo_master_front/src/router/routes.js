@@ -283,6 +283,25 @@ const routes = [
       private: true
     }
   },
+  // ==================== PARCOURS DE RÉVISION ADAPTATIVE ====================
+  {
+    path: '/guided-revision/start/:sessionId',
+    name: 'guided-revision-start',
+    component: () => import('../pages/GuidedRevisionStartPage.vue'),
+    meta: {
+      title: 'Commencer ma révision',
+      private: true
+    }
+  },
+  {
+    path: '/guided-revision/:runId',
+    name: 'guided-revision',
+    component: () => import('../pages/GuidedRevisionPage.vue'),
+    meta: {
+      title: 'Ma révision',
+      private: true
+    }
+  },
   // ==================== CATCH ====================
   {
     path: '/error-server',

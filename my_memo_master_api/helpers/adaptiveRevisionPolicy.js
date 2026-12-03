@@ -195,6 +195,7 @@ function normalizeContext(context) {
     chapterIsNew: false,
     errorHistoryAvailable: false,
     hasFailedCards: false,
+    failedCardIds: [],
     failedCardsDueNow: false,
     practiceOnlyModeAvailable: false,
     hasKnownWeakness: false,
@@ -277,6 +278,7 @@ function decision(type, reasonCode, extra) {
  * @param {Array<{id: *}|*>} [context.dueCards] - Cartes dues retournées par le moteur Leitner officiel
  * @param {boolean} [context.errorHistoryAvailable] - Historique d'erreurs fiable disponible (sinon blocage persistant désactivé)
  * @param {boolean} [context.hasFailedCards] - Cartes échouées dans ce parcours
+ * @param {Array} [context.failedCardIds] - Identifiants de ces cartes : bornent le rappel ciblé (vide : pas de borne)
  * @param {boolean} [context.failedCardsDueNow] - Ces cartes sont dues maintenant (rappel officiel)
  * @param {boolean} [context.practiceOnlyModeAvailable] - Entraînement séparé sans effet sur les boîtes disponible
  * @param {boolean} [context.hasKnownWeakness] - Faiblesse identifiée sans carte due
@@ -346,9 +348,12 @@ function nextActivity(context, history, config) {
   if (hist.remediationDone && !hist.targetedRecallResolved) {
     if (ctx.hasFailedCards && fits(ACTIVITY.TARGETED_RECALL, ctx, cfg)) {
       if (ctx.failedCardsDueNow || ctx.practiceOnlyModeAvailable) {
+        // Rappel officiel : seules les cartes échouées encore dues ; entraînement séparé : toutes les échouées.
+        const due = new Set(ctx.dueCards.map((card) => (card && typeof card === 'object' ? card.id : card)))
+        const cardIds = ctx.failedCardsDueNow ? ctx.failedCardIds.filter((id) => due.has(id)) : ctx.failedCardIds
         return decision(ACTIVITY.TARGETED_RECALL, 'TARGETED_RETRY', {
           estimatedSeconds: cfg.minRecallSeconds,
-          parameters: { officialReview: ctx.failedCardsDueNow === true }
+          parameters: { officialReview: ctx.failedCardsDueNow === true, cardIds }
         })
       }
     }

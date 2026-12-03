@@ -26,10 +26,18 @@
           Chargement des cartes...
         </div>
 
+        <!-- Parcours adaptatif : l'étape refusée par le serveur (parcours en pause, terminé ou étape déjà jouée) -->
+        <div v-else-if="guidedBlocked" class="text-center py-10" role="status" data-testid="guided-blocked">
+          <h3 class="text-2xl font-bold text-primary mb-4">Cette étape n'est plus disponible</h3>
+          <p class="mb-6 text-gray-light">Votre parcours de révision a peut-être été mis en pause ou terminé.</p>
+          <Button :callback="() => router.push({ name: 'todo' })">Retour à mes tâches</Button>
+        </div>
+
         <div v-else-if="cardStore.dueCards.length === 0" class="text-center py-10">
           <h3 class="text-2xl font-bold text-primary mb-4">Aucune carte à réviser !</h3>
           <p class="mb-6 text-gray-light">Revenez plus tard, vos cartes ne sont pas encore dues.</p>
-          <Button :callback="() => router.push('/flashcards')">Retour aux systèmes</Button>
+          <Button v-if="isGuided" :disabled="guidedBusy" :callback="skipEmptyBlock" data-testid="guided-skip">Continuer ma révision</Button>
+          <Button v-else :callback="() => router.push('/flashcards')">Retour aux systèmes</Button>
         </div>
 
         <div v-else-if="!isFinished" class="space-y-4">
@@ -135,7 +143,11 @@
           </p>
           <!-- Monté une fois la session enregistrée : le bilan du jour (première session, série) est alors fiable -->
           <SessionEncouragement class="mb-6 block" :ready="sessionSaved" :score-percent="averageScorePercent" />
-          <Button :callback="() => router.push('/flashcards')">Retour aux systèmes</Button>
+          <!-- Parcours adaptatif : le serveur choisit la suite, le bouton n'est actif qu'une fois l'étape enregistrée -->
+          <Button v-if="isGuided" :disabled="!guidedFinished || guidedBusy" :callback="goNextGuided" data-testid="guided-next">
+            {{ guidedFinished ? 'Activité suivante' : 'Enregistrement...' }}
+          </Button>
+          <Button v-else :callback="() => router.push('/flashcards')">Retour aux systèmes</Button>
         </div>
 
       </div>
@@ -174,7 +186,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Button from '@/components/ButtonComponent.vue'
 import FormulaText from '@/components/FormulaTextComponent.vue'
@@ -188,6 +200,7 @@ import { shuffledIndices } from '@/helpers/shuffle'
 import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import SessionEncouragement from '@/components/badges/SessionEncouragement.vue'
 import { provideConfirmAction } from '@/composables/useConfirmAction'
+import { useGuidedActivity } from '@/composables/useGuidedActivity'
 
 const router = useRouter()
 const { confirmModal, askConfirm, closeConfirmModal, runConfirmedAction } = provideConfirmAction()
@@ -196,6 +209,11 @@ const cardStore = useLeitnerCardStore()
 const systemStore = useLeitnerSystemStore()
 const boxStore = useLeitnerBoxStore()
 const reviewSessionStore = useLeitnerReviewSessionStore()
+// Parcours de révision adaptative (?run=&step=) : sans eux, la page reste en mode libre, comportement historique.
+const guided = useGuidedActivity()
+const { isGuided, finished: guidedFinished, busy: guidedBusy } = guided
+// Vrai si le serveur refuse l'étape (parcours en pause ou terminé) : on n'affiche aucune carte.
+const guidedBlocked = ref(false)
 
 const systemId = Number(route.params.systemId)
 
@@ -241,14 +259,51 @@ let sessionLogged = false
 // Vrai une fois la session terminée ENREGISTRÉE côté API (le message de fin s'appuie sur le bilan du jour)
 const sessionSaved = ref(false)
 
-onMounted(async () => {
+// Parcours adaptatif : ne garde que les cartes du bloc proposé par le serveur, dans son ordre. Le serveur refuse de
+// toute façon une réponse hors bloc (400) : ce filtre évite d'afficher des cartes qu'on ne pourrait pas corriger.
+const restrictToBlock = (activity) => {
+  const ids = activity?.parameters?.cardIds
+  if (!Array.isArray(ids) || ids.length === 0) return
+  const order = new Map(ids.map((id, index) => [id, index]))
+  cardStore.dueCards = cardStore.dueCards
+    .filter((card) => order.has(card.idCard))
+    .sort((a, b) => order.get(a.idCard) - order.get(b.idCard))
+}
+
+// Initialise (ou réinitialise) la session. Rappelée quand l'étape change sans que la page soit remontée : deux blocs
+// Leitner consécutifs d'un parcours gardent la même route, seule la query change.
+const init = async () => {
+  loading.value = true
+  currentIndex.value = 0
+  userAnswer.value = ''
+  showFeedback.value = false
+  submitting.value = false
+  isFinished.value = false
+  errors.value = []
+  cardScores.value = []
+  reviewedCount.value = 0
+  sessionLogged = false
+  sessionSaved.value = false
+  guidedBlocked.value = false
+  guided.reset()
+
   await Promise.all([
     cardStore.fetchDueCards(systemId),
     systemStore.fetchSystemById(systemId),
     boxStore.fetchBoxes(),
   ])
+  if (isGuided.value) {
+    const { ok, activity } = await guided.begin()
+    if (ok) restrictToBlock(activity)
+    else guidedBlocked.value = true
+  }
   startedAt.value = Date.now()
   loading.value = false
+}
+
+onMounted(init)
+watch(() => route.query?.step, (step, previous) => {
+  if (step !== previous) init()
 })
 
 const currentCard = computed(() => cardStore.dueCards[currentIndex.value])
@@ -287,7 +342,11 @@ function mcqOptClass(oiStr, opt) {
 
 const handleValidation = async () => {
   submitting.value = true
-  const ok = await cardStore.submitResponse(currentCard.value.idCard, normalizeFormulaSyntax(userAnswer.value))
+  const answer = normalizeFormulaSyntax(userAnswer.value)
+  // Mode libre : appel historique inchangé. Parcours adaptatif : le runId rattache la réponse au parcours.
+  const ok = isGuided.value
+    ? await cardStore.submitResponse(currentCard.value.idCard, answer, guided.runId.value)
+    : await cardStore.submitResponse(currentCard.value.idCard, answer)
   submitting.value = false
 
   if (!ok) return  // le store a déjà affiché le notif d'erreur
@@ -340,12 +399,41 @@ const nextStep = () => {
   } else {
     isFinished.value = true
     logSessionProgress(true)
+    // Parcours adaptatif : enregistre la fin du bloc côté serveur, qui décide de la suite.
+    guided.complete()
   }
 }
 
-const confirmExit = () =>
+const goNextGuided = () => guided.goNext()
+
+// Bloc sans carte à réviser (elles ne sont plus dues) : on le termine pour que le serveur propose la suite.
+const skipEmptyBlock = async () => {
+  if (await guided.complete()) await guided.goNext()
+}
+
+// Sortie volontaire d'un parcours adaptatif : le travail déjà fait est conservé (bloc terminé avec les cartes
+// corrigées), puis le parcours est mis en pause pour ne plus décompter le temps. Reprise depuis « Reprendre ma révision ».
+const leaveGuided = async () => {
+  if (reviewedCount.value >= 1 && !guidedFinished.value) await guided.complete()
+  await guided.pause()
+  router.push({ name: 'todo' })
+}
+
+const confirmExit = () => {
+  if (isGuided.value) {
+    askConfirm(
+      'Mettre le parcours en pause',
+      'Les cartes déjà corrigées sont conservées. Votre parcours sera mis en pause et vous pourrez le reprendre plus tard.',
+      () => {
+        logSessionProgress(false)
+        leaveGuided()
+      }
+    )
+    return
+  }
   askConfirm('Quitter la session', 'Attention : la session en cours sera perdue. Voulez-vous vraiment quitter ?', () => {
     logSessionProgress(false)
     router.push('/flashcards')
   })
+}
 </script>

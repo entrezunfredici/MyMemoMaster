@@ -1,5 +1,6 @@
 const dayjs = require('dayjs')
-const { RevisionSession, LeitnerSystem, Test } = require('../models/index')
+const { Op } = require('sequelize')
+const { RevisionSession, LeitnerSystem, Test, AdaptiveRevisionRun } = require('../models/index')
 
 const include = [
   { model: LeitnerSystem, as: 'leitnerSystem', attributes: ['idSystem', 'name'] },
@@ -113,6 +114,9 @@ class RevisionSessionService {
    * explicite de l'utilisateur (2026-09-04). Ne touche jamais une séance déjà
    * marquée faite, ni une séance planifiée à une autre date (une pratique
    * aujourd'hui ne rattrape pas un créneau en retard, pour rester prévisible).
+   * Ne touche pas non plus un créneau dont un parcours de révision adaptative est ouvert (actif ou en pause) :
+   * une activité du parcours n'en est pas la dernière étape, c'est la clôture du parcours qui valide le créneau, par
+   * identifiant (AdaptiveRevision.service#finishRun, C-07.07).
    *
    * @param {object} params
    * @param {number} params.userId
@@ -124,6 +128,15 @@ class RevisionSessionService {
     if (!idSystem && !idTest) return 0
 
     const today = dayjs().format('YYYY-MM-DD')
+    // CHOIX: exclure par identifiant les créneaux ayant un parcours ouvert, plutôt qu'un filtre par système ou série
+    // RAISON: plusieurs créneaux peuvent partager un système ; seuls ceux couverts par un parcours attendent sa clôture,
+    // les autres gardent le comportement historique (spec §10.4, mode libre préservé).
+    const openRuns = await AdaptiveRevisionRun.findAll({
+      attributes: ['revisionSessionId'],
+      where: { userId, status: ['active', 'paused'], revisionSessionId: { [Op.ne]: null } },
+      raw: true
+    })
+    const guardedIds = openRuns.map((run) => run.revisionSessionId)
     const [count] = await RevisionSession.update(
       { isDone: true },
       {
@@ -132,7 +145,8 @@ class RevisionSessionService {
           date: today,
           isDone: false,
           ...(idSystem ? { idSystem } : {}),
-          ...(idTest ? { idTest } : {})
+          ...(idTest ? { idTest } : {}),
+          ...(guardedIds.length > 0 ? { id: { [Op.notIn]: guardedIds } } : {})
         }
       }
     )

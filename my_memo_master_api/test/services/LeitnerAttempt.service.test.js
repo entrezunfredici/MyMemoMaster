@@ -73,6 +73,12 @@ describe('LeitnerAttemptService', () => {
       await expect(service.assertRunAcceptsAnswer({ ...params, idCard: 99 })).rejects.toMatchObject({ statusCode: 400 })
     })
 
+    it('assertRunAcceptsAnswer - rappel ciblé avec liste - refuse une carte absente de la liste', async () => {
+      AdaptiveRevisionStep.findOne.mockResolvedValue({ activityType: 'TARGETED_RECALL', parameters: { officialReview: true, cardIds: [7] } })
+      await expect(service.assertRunAcceptsAnswer({ ...params, idCard: 99 })).rejects.toMatchObject({ statusCode: 400 })
+      expect(await service.assertRunAcceptsAnswer(params)).toBe(activeRun)
+    })
+
     it('assertRunAcceptsAnswer - rappel ciblé sans liste de cartes - accepte toute carte du système', async () => {
       AdaptiveRevisionStep.findOne.mockResolvedValue({ activityType: 'TARGETED_RECALL', parameters: { officialReview: true } })
       expect(await service.assertRunAcceptsAnswer({ ...params, idCard: 99 })).toBe(activeRun)

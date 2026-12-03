@@ -39,6 +39,8 @@ const PAGES = [
   { path: '/mindmaps', label: 'Cartes mentales' },
   { path: '/calendar', label: 'Calendrier' },
   { path: '/todo', label: 'À faire' },
+  { path: '/guided-revision/start/1', label: 'Commencer ma révision' },
+  { path: '/guided-revision/1', label: 'Ma révision (parcours adaptatif)' },
   { path: '/profile', label: 'Profil' },
   { path: '/profile/badges', label: 'Mes badges' },
   { path: '/settings', label: 'Réglages' },

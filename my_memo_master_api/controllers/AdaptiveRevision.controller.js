@@ -25,6 +25,14 @@ exports.start = async (req, res) => {
   }
 }
 
+exports.listOpen = async (req, res) => {
+  try {
+    res.status(200).json(await adaptiveRevisionService.listOpenRuns(req.user.id))
+  } catch (error) {
+    sendError(res, error, 'Erreur lors de la lecture des parcours ouverts.')
+  }
+}
+
 exports.get = async (req, res) => {
   try {
     res.status(200).json(await adaptiveRevisionService.getRun(req.params.runId, req.user.id))

@@ -86,6 +86,7 @@
         </div>
       </header>
       <GuidedTourBanner />
+      <GuidedRevisionBanner />
       <OnboardingTour />
       <main class="mb-8 mr-4">
         <RouterView />
@@ -104,6 +105,7 @@
     </header>
     <div class="m-4 mb-0">
       <GuidedTourBanner />
+      <GuidedRevisionBanner />
       <OnboardingTour />
     </div>
     <main class="m-4 pb-[75px]">
@@ -132,6 +134,7 @@ import { VITE_APP_NAME } from '@/config';
 import { isMobile } from '@/helpers/functions';
 import NotificationBell from '@/components/NotificationBellComponent.vue'
 import GuidedTourBanner from '@/components/GuidedTourBannerComponent.vue'
+import GuidedRevisionBanner from '@/components/GuidedRevisionBanner.vue'
 import OnboardingTour from '@/components/OnboardingTourComponent.vue'
 import MobileNav from '@/components/MobileNavComponent.vue'
 import BadgeCelebration from '@/components/badges/BadgeCelebration.vue'

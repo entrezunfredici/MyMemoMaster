@@ -8,8 +8,9 @@ function httpError(statusCode, message) {
 class LeitnerAttemptService {
   /**
    * Vérifie qu'une carte peut être répondue dans un parcours adaptatif, avant de la corriger : le parcours appartient
-   * à l'utilisateur et est actif, la carte est dans le système du parcours, un rappel est en cours et, pour un bloc
-   * Leitner, la carte fait partie de ses cartes (le bloc reste borné côté serveur).
+   * à l'utilisateur et est actif, la carte est dans le système du parcours, un rappel est en cours et la carte fait
+   * partie des cartes proposées par cette étape quand elle en liste (bloc Leitner ou rappel ciblé : l'étape reste
+   * bornée côté serveur).
    *
    * @param {object} params - { runId, userId, idSystem, idCard }
    * @returns {Promise<AdaptiveRevisionRun>} Le parcours
@@ -28,7 +29,7 @@ class LeitnerAttemptService {
     if (!step) throw httpError(409, "Aucun rappel n'est en cours dans ce parcours.")
 
     const blockCards = step.parameters && Array.isArray(step.parameters.cardIds) ? step.parameters.cardIds : []
-    if (step.activityType === 'LEITNER' && blockCards.length > 0 && !blockCards.includes(idCard)) {
+    if (blockCards.length > 0 && !blockCards.includes(idCard)) {
       throw httpError(400, 'Cette carte ne fait pas partie du bloc en cours.')
     }
     return run

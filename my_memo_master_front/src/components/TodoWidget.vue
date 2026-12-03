@@ -50,6 +50,17 @@
           </span>
         </div>
 
+        <!-- Parcours de révision adaptative : le serveur choisit les activités selon vos résultats et le temps disponible -->
+        <button
+          v-if="item._type === 'session' && canGuide(item)"
+          type="button"
+          class="todo-guided-btn"
+          :data-testid="`guided-start-${item.id}`"
+          @click="launch(item)"
+        >
+          {{ label(item) }}
+        </button>
+
         <!-- Badge type -->
         <span class="todo-badge" :class="`todo-badge--${item._type}`">
           {{ item._type === 'session' ? 'Révision' : 'Échéance' }}
@@ -60,12 +71,16 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRevisionSessionStore } from '@/stores/revisionSessions'
 import { useDeadlineStore } from '@/stores/deadlines'
+import { useStartGuidedRevision } from '@/composables/useStartGuidedRevision'
 
 const revisionStore = useRevisionSessionStore()
 const deadlineStore = useDeadlineStore()
+// « Commencer ma révision » / « Reprendre ma révision » : le libellé dépend des parcours déjà ouverts
+const { canGuide, label, launch, loadOpenRuns } = useStartGuidedRevision()
+onMounted(loadOpenRuns)
 
 function getLocalToday() {
   const d = new Date()
@@ -295,6 +310,24 @@ function formatDate(dateStr) {
 .todo-check-spacer {
   width: 16px;
   flex-shrink: 0;
+}
+
+/* ── Parcours de révision adaptative ── */
+.todo-guided-btn {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--indigo-700);
+  background: rgb(var(--white));
+  border: 1px solid var(--indigo-200);
+  border-radius: 6px;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.todo-guided-btn:hover {
+  background: var(--indigo-50);
 }
 
 /* ── Contenu ── */
