@@ -30,6 +30,8 @@ export const useMindMapBuilderStore = defineStore('mindmapBuilder', {
     interpreterOpen: false,
     // id (base) de la carte mentale éditée : sert à retrouver les cartes liées depuis le côté flashcard
     idMindMap: null,
+    // Légende des couleurs de nœuds : [{ level, color }] — la couleur d'un nœud est celle de la boîte Leitner de sa carte
+    boxLegend: [],
   }),
   getters: {
     nodesArray: (state) => Object.values(state.map.nodes),
@@ -69,6 +71,7 @@ export const useMindMapBuilderStore = defineStore('mindmapBuilder', {
     new(title) {
       this.map = createBlankMindMap(title);
       this.idMindMap = null;
+      this.boxLegend = [];
       this.resetSelection();
       this.isDirty = false;
     },

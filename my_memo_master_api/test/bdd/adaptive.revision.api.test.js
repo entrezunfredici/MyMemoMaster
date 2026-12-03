@@ -392,7 +392,7 @@ describe('API — parcours de révision adaptative', () => {
       expect(response.body.success.recall).toMatchObject({ sample: 6, sufficient: true, excludedUnreliable: 0 })
       expect(response.body.success.recall.rate).toBeCloseTo(33.33, 1)
       expect(response.body.activities).toEqual([expect.objectContaining({ type: 'LEITNER', status: 'completed' })])
-      expect(response.body.mastery).toMatchObject({ before: 0, after: 0, levelAfter: 'low' })
+      expect(response.body.mastery).toMatchObject({ before: 0, after: 0, levelAfter: 'low', advancedCards: 2, resetCards: 4 })
       expect(response.body.remaining).toEqual({ dueCards: 0, nextReviewAt: null })
     })
 

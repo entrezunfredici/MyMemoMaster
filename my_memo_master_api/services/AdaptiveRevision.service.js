@@ -273,10 +273,17 @@ class AdaptiveRevisionService {
     let remaining = null
     if (run.idSystem && (await this._canReadSystem(userId, run.idSystem))) {
       const current = await this._computeSystemMetrics(run.idSystem)
+      // Progression visible même quand M (cartes des boîtes 4 et 5 seulement) ne bouge pas : une carte réussie
+      // monte d'une boîte, une carte ratée retombe en boîte 1. Première réponse de chaque carte dans ce parcours.
+      const firstByCard = new Map()
+      for (const attempt of firstAttempts) if (!firstByCard.has(attempt.cardId)) firstByCard.set(attempt.cardId, attempt)
+      const outcomes = [...firstByCard.values()]
       mastery = {
         before: run.initialMetrics ? run.initialMetrics.mastery : null,
         after: current.mastery,
-        levelAfter: current.masteryLevel
+        levelAfter: current.masteryLevel,
+        advancedCards: outcomes.filter((a) => a.correct).length,
+        resetCards: outcomes.filter((a) => !a.correct).length
       }
       const attempted = new Set(attemptedCardIds)
       const due = await leitnerCardService.getDueCards(run.idSystem)

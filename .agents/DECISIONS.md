@@ -5842,3 +5842,38 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : la pause reste **explicite** (bouton Pause du bandeau et de l'accueil, sortie « Retour » de la session Leitner). Aucune pause automatique à la fermeture ou au rechargement.
 **Alternative écartée** : pause à `pagehide` (un simple rechargement de page mettrait le parcours en pause et afficherait « Cette étape n'est plus disponible », friction visible à chaque F5) ; pause à `visibilitychange` (un changement d'onglet de quelques secondes interromprait le parcours) ; expiration côté serveur par inactivité (heartbeat et état de plus, à concevoir avec le produit).
 **Conséquences** : un étudiant qui part sans cliquer Pause voit son temps décompter ; à l'expiration, le moteur propose le bilan (`TIME_LIMIT`) et le travail déjà enregistré est conservé. Un mécanisme d'inactivité serait un lot à part (ARE V3).
+
+## [2026-12-03] Correcteur Mistral : règle « notions voisines » dans le prompt, cache de verdicts passé en `v5`
+
+**Contexte** : retour d'un test réel de la révision guidée : une définition d'une notion voisine (« référentiel » donné pour « repère », « isolé » pour « pseudo-isolé ») était acceptée, y compris avec une justification fausse (« résultante nulle donc aucune force n'agit »), alors que les erreurs de formule étaient bien détectées. Le prompt n'avait aucune règle sur les confusions entre notions proches.
+**Décision** : ajout au `SYSTEM_PROMPT` d'une règle générale (aucune matière codée en dur) : deux notions voisines ne sont pas interchangeables ; décrire une autre notion proche plafonne à 0.2 ; omettre le terme qui distingue la notion de ses voisines (préfixe « pseudo- », « uniquement », « seulement si »…) plafonne à 0.6 ; une justification ou conséquence fausse ajoutée à une définition juste empêche la note 1. Clé de cache `grading:mistral:v4:` → `v5:`.
+**Alternative écartée** : liste de « pièges interdits » saisie par carte (idée de l'utilisateur). Elle demande un champ de données, un écran de saisie et la génération IA associée : lot à part, à chiffrer ; la règle générale traite d'abord le cas courant. Non fait, donc non mesuré.
+**Conséquences** : le cache n'est pas indexé sur le prompt ; sans le passage en `v5`, les verdicts erronés déjà en cache auraient été resservis jusqu'à 7 jours (les anciens verdicts `v4` expirent seuls). Vérifié sur 6 cas contre le vrai Mistral (3 refus attendus, 3 acceptations attendues, dont une formule équivalente) ; l'ancien prompt n'a pas été rejoué sur ces cas, la comparaison avant/après n'est donc pas établie.
+
+## [2026-12-03] Bilan ARE : la maîtrise M reste « boîtes 4 et 5 », la progression des cartes est affichée à côté
+
+**Contexte** : « Maîtrise de vos cartes : 0 % → 0 % » s'affichait même quand 4 cartes étaient montées en boîte 2. C'est exact au regard de la spec §4.1 (M = part des cartes en boîtes 4 et 5), mais décourageant et inexpliqué.
+**Décision** : on ne change pas la définition de M (elle pilote le moteur). Le bilan (`GET /adaptive-revisions/:id/summary`, champ `mastery`) expose en plus `advancedCards` (cartes réussies du premier coup dans ce parcours, donc montées d'une boîte) et `resetCards` (retombées en boîte 1), calculés sur la première réponse de chaque carte. Le front nomme M « cartes arrivées en boîte 4 ou 5 », affiche la progression et explique pourquoi M peut ne pas bouger.
+**Alternative écartée** : redéfinir M pour compter les boîtes 2 et 3 (casse les seuils de la spec §5 et le choix des activités) ; stocker le niveau de boîte de chaque carte avant/après (migration et écriture de plus pour un simple compteur).
+**Conséquences** : champs ajoutés, aucun retiré : contrat compatible. Une carte réussie en boîte 5 reste en boîte 5 mais est comptée « montée » : approximation acceptée.
+
+## [2026-12-03] Carte mentale : légende des couleurs, et consultation guidée en lecture seule
+
+**Contexte** : la couleur d'un nœud est celle de la boîte Leitner de sa carte liée, sans aucune légende ; elle était lue comme un score de séance. Par ailleurs la carte s'ouvrait en mode édition pendant une étape « consulter ». L'utilisateur avait d'abord laissé l'édition en l'état (« pas très grave ») puis a demandé de traiter le point.
+**Décision** : (1) `syncCardMasteries` alimente `boxLegend` du store (une entrée par boîte réellement appliquée à un nœud, déduite des cartes déjà chargées : aucune requête de plus) ; `MindmapBoxLegend.vue` l'affiche avec le texte « boîte Leitner de sa flashcard, pas votre score » (libellé texte, jamais la couleur seule). (2) En consultation guidée (`guided`), `MindmapsEditorView` monte `MindMapBoard readonly` (déjà utilisé par la page de partage) à la place de `MindMapBuilder` : plus de Sauvegarder, Nouveau ni outils ; la carte est chargée dans le store par la vue.
+**Alternative écartée** : légende listant les 5 boîtes du système même sans carte (requête `leitnerboxes` de plus) ; verrouiller l'éditeur par un drapeau dans `MindMapBuilder` (plus intrusif que de ne pas le monter).
+**Conséquences** : le mode libre garde l'éditeur complet (la légende s'y affiche aussi). Les modifications de la carte se font désormais hors parcours guidé. Légende et lecture seule vérifiées par tests unitaires ; pas d'audit navigateur de l'éditeur de carte (il demande un compte avec cartes liées).
+
+## [2026-12-03] Écran de préparation de la révision guidée : avertissements non bloquants (séance en avance, aucune carte due)
+
+**Contexte** : une séance lancée avant sa date, sans carte due, donnait un parcours de 13 secondes (bilan direct) sans aucune explication.
+**Décision** : l'écran de préparation prévient avant de créer le parcours : « séance prévue le … : lancée en avance » et « aucune carte de ce système n'est à revoir : révision très courte ». Les cartes dues sont lues par `fetchDueCards` du store existant ; échec de lecture = pas d'avertissement « aucune carte » (jamais de faux avertissement). Le bouton Commencer reste actif.
+**Alternative écartée** : refuser le lancement (l'étudiant peut vouloir réviser en avance, ou faire une carte mentale/un exercice sans carte due) ; avertir côté serveur dans la réponse de démarrage (le parcours serait déjà créé).
+**Conséquences** : une requête de plus à l'ouverture de l'écran, sans effet sur le serveur. Le moteur n'est pas modifié.
+
+## [2026-12-04] Carte mentale : couleurs de boîte rafraîchies en direct par sondage (30 s + retour d'onglet)
+
+**Contexte** : la couleur d'un nœud (boîte Leitner de sa carte liée) n'était lue qu'au chargement de la carte ; une carte révisée ailleurs (autre onglet, autre écran) laissait la couleur périmée. L'utilisateur veut qu'elle suive en direct.
+**Décision** : `MindmapsEditorView` rappelle `syncCardMasteries` toutes les 30 s tant que l'onglet est visible, et dès qu'il redevient visible. Un appel en cours bloque le suivant ; une erreur est absorbée (couleurs précédentes conservées). `syncCardMasteries` ne vide plus la légende au début, seulement à la fin (pas de clignotement) ; elle ne touche pas à `isDirty`.
+**Alternative écartée** : WebSocket / SSE (aucune infrastructure temps réel dans le projet, coût disproportionné pour une couleur).
+**Conséquences** : latence maximale de 30 s ; coût = 1 requête `leitnersystems/` + 1 par système lié toutes les 30 s par carte ouverte (aucune requête onglet caché). Un nœud supprimé côté cartes garde sa dernière couleur.

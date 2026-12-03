@@ -14315,3 +14315,36 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Correctif :** `accept()` enregistre le lien dès qu'au moins une séance est créée (no-op hors parcours).
 **Fichiers :** `src/components/calendar/CalendarProposalModalComponent.vue`, `test/components/CalendarProposalModalComponent.test.js` (+3 tests : parcours actif, inactif, échec complet).
 **Dette :** aucune décision structurante, donc pas d'entrée `DECISIONS.md`.
+
+---
+
+### [IMP/FIX] Retours du test réel de la révision guidée (5 points sur 6, le point « exercices jamais proposés » est volontairement exclu)
+
+**Contexte** : retour d'un étudiant testant deux séances. Le moteur n'est pas modifié (l'exercice n'est proposé que s'il est lié à la séance, choix conservé).
+
+**Back (`my_memo_master_api`)**
+- `services/MistralGrading.service.js` : règle « notions voisines » + justification fausse dans le prompt ; `helpers/mistralGradingCache.js` : clé `v4` → `v5`. Tests : `MistralGrading.service.test.js` (+1), `mistralGradingCache.test.js` (clé `v5`). Vérifié sur 6 cas contre le vrai Mistral (6/6).
+- `services/AdaptiveRevision.service.js#getSummary` : `mastery.advancedCards` / `mastery.resetCards` (champs ajoutés). Test : `adaptive.revision.api.test.js`.
+
+**Front (`my_memo_master_front`)**
+- `pages/GuidedRevisionPage.vue` : maîtrise nommée « cartes arrivées en boîte 4 ou 5 » + ligne de progression expliquée (`guided-progress`).
+- `components/mindmap/MindmapBoxLegend.vue` (nouveau) + `stores/mindmapBuilder.js` (`boxLegend`) + `stores/mindmapBuilderActions/cardActions.js` : légende des couleurs des nœuds.
+- `components/mindmap/MindmapsEditorView.vue` : consultation guidée en **lecture seule** (`MindMapBoard readonly`, badge « Consultation · lecture seule »).
+- `pages/GuidedRevisionStartPage.vue` : avertissements non bloquants (séance en avance, aucune carte due).
+- Tests : `MindmapBoxLegend.test.js` (nouveau), `MindmapsEditorView.test.js` (+3), `mindmapBuilder.store.test.js` (+2), `GuidedRevisionPage.test.js` (+2), `GuidedRevisionStartPage.test.js` (+7) ; Playwright `guided-revision-filled.spec.js` (+2 scénarios : préparation avec avertissements, bilan avec progression).
+
+**Hypothèses** : la couleur d'un nœud reste la boîte de sa carte liée ; `advancedCards` compte une carte réussie en boîte 5 comme « montée ».
+
+**Dette** : pas de « pièges interdits » par carte (lot à chiffrer) ; avant/après du prompt non comparé ; légende et lecture seule de la carte mentale non auditées en navigateur ; le moteur ne propose jamais d'exercice non lié à la séance (aucun écran ne permet de lier un exercice à une séance).
+
+
+## [2026-12-04] [IMP] ARE — Couleurs de boîte de la carte mentale en direct
+
+**Front (`my_memo_master_front`)**
+- `components/mindmap/MindmapsEditorView.vue` : re-synchronisation des couleurs toutes les 30 s (onglet visible) et au retour d'onglet ; verrou anti-chevauchement, erreurs absorbées, nettoyage au démontage.
+- `stores/mindmapBuilderActions/cardActions.js` : la légende n'est plus vidée au début de la synchro (pas de clignotement).
+- Tests : `MindmapsEditorView.test.js` (+4, timers factices), `mindmapBuilder.store.test.js` (+1 : changement de boîte → couleur, légende, `isDirty` inchangé). ESLint front propre.
+
+**Hypothèses** : sondage de 30 s jugé suffisant pour « en direct ».
+
+**Dette** : pas d'audit navigateur ; coût réseau périodique par carte ouverte (voir DECISIONS).

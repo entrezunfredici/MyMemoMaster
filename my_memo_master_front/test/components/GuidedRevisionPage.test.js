@@ -181,7 +181,7 @@ describe('GuidedRevisionPage', () => {
       expect(text).toContain('Cartes traitées : 8')
       expect(text).toContain('Activités terminées : 2')
       expect(wrapper.find('[data-testid="guided-recall"]').text()).toBe('63 % de bonnes réponses du premier coup (8 cartes)')
-      expect(wrapper.find('[data-testid="guided-mastery"]').text()).toBe('Maîtrise de vos cartes : 20 % → 45 %.')
+      expect(wrapper.find('[data-testid="guided-mastery"]').text()).toBe('Maîtrise de vos cartes (cartes arrivées en boîte 4 ou 5) : 20 % → 45 %.')
       expect(text).toContain('3 carte(s) encore à revoir aujourd’hui.')
     })
 
@@ -214,6 +214,25 @@ describe('GuidedRevisionPage', () => {
     it('prochaine échéance - affichée quand elle existe', async () => {
       const wrapper = await mountPage(summaryView(), summary({ remaining: { dueCards: 0, nextReviewAt: '2026-12-10T08:30:00.000Z' } }))
       expect(wrapper.text()).toContain('Prochaine échéance :')
+    })
+
+    it('maîtrise inchangée malgré des cartes réussies - montre la progression et explique pourquoi', async () => {
+      const wrapper = await mountPage(
+        summaryView(),
+        summary({ mastery: { before: 0, after: 0, levelAfter: 'low', advancedCards: 4, resetCards: 2 } })
+      )
+      expect(wrapper.find('[data-testid="guided-mastery"]').text()).toContain('0 % → 0 %')
+      expect(wrapper.find('[data-testid="guided-progress"]').text()).toBe(
+        '4 carte(s) montée(s) d’une boîte, 2 retombée(s) en boîte 1 : la maîtrise n’évolue qu’une fois les cartes arrivées en boîte 4 ou 5.'
+      )
+    })
+
+    it('aucune carte traitée - pas de ligne de progression', async () => {
+      const wrapper = await mountPage(
+        summaryView(),
+        summary({ mastery: { before: 10, after: 10, levelAfter: 'low', advancedCards: 0, resetCards: 0 } })
+      )
+      expect(wrapper.find('[data-testid="guided-progress"]').exists()).toBe(false)
     })
 
     it('maîtrise inconnue - aucune ligne de maîtrise', async () => {

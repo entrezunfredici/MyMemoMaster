@@ -78,6 +78,16 @@ test.describe('Parcours de révision adaptative — état rempli', () => {
     expect(results.violations.map((v) => v.id)).toEqual([])
   })
 
+  test('écran de préparation avec avertissements (séance en avance, aucune carte due)', async ({ page, baseURL }) => {
+    const violations = await audit(page, baseURL, '/guided-revision/start/5', {
+      'revision-sessions/5': { data: { ...PLANNED_SESSION, date: '2099-06-06' } },
+      'leitnercards/due/1': [],
+    })
+    await expect(page.getByTestId('guided-start-warning-early')).toBeVisible()
+    await expect(page.getByTestId('guided-start-warning-no-due')).toBeVisible()
+    expect(violations).toEqual([])
+  })
+
   test('accueil du parcours avec la prochaine activité proposée', async ({ page, baseURL }) => {
     const violations = await audit(page, baseURL, '/guided-revision/12', { 'adaptive-revisions/12': RUN })
     await expect(page.getByRole('heading', { name: 'Révision des cartes' })).toBeVisible()
@@ -96,6 +106,15 @@ test.describe('Parcours de révision adaptative — état rempli', () => {
       'adaptive-revisions/12/summary': SUMMARY,
     })
     await expect(page.getByRole('heading', { name: 'Bilan de votre révision' })).toBeVisible()
+    expect(violations).toEqual([])
+  })
+
+  test('bilan avec maîtrise inchangée et progression des cartes expliquée', async ({ page, baseURL }) => {
+    const violations = await audit(page, baseURL, '/guided-revision/12', {
+      'adaptive-revisions/12': { ...RUN, nextActivity: SUMMARY_STEP },
+      'adaptive-revisions/12/summary': { ...SUMMARY, mastery: { before: 0, after: 0, levelAfter: 'low', advancedCards: 4, resetCards: 2 } },
+    })
+    await expect(page.getByTestId('guided-progress')).toContainText('4 carte(s) montée(s) d’une boîte')
     expect(violations).toEqual([])
   })
 

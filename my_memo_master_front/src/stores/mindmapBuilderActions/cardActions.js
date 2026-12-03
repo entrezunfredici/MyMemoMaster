@@ -22,10 +22,17 @@ export const cardActions = {
   },
   async syncCardMasteries() {
     const nodes = Object.values(this.map.nodes);
+    // Légende des couleurs : une entrée par (boîte, couleur) réellement appliquée à un nœud.
+    const legend = new Map();
+    // La légende n'est remplacée qu'à la fin : un rafraîchissement en direct ne doit pas la faire clignoter.
     const applyBox = (node, card) => {
       if (!card?.leitnerBox) return;
       node.mastery = boxLevelToMastery(card.leitnerBox.level);
       node.style.secondaryColor = boxColorToHex(card.leitnerBox.color);
+      legend.set(`${card.leitnerBox.level}|${node.style.secondaryColor}`, {
+        level: Number(card.leitnerBox.level),
+        color: node.style.secondaryColor,
+      });
     };
     const systemGroups = {};
     for (const node of nodes) {
@@ -61,5 +68,6 @@ export const cardActions = {
         }
       }
     }
+    this.boxLegend = [...legend.values()].sort((a, b) => a.level - b.level);
   },
 };

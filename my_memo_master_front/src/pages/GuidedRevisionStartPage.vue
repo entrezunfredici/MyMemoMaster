@@ -21,6 +21,13 @@
         </p>
       </section>
 
+      <div v-if="warnings.length" class="rounded-lg border-2 border-yellow-700 bg-yellow-50 p-3 text-sm text-dark" role="status" data-testid="guided-start-warnings">
+        <p class="font-semibold mb-1">À savoir avant de commencer</p>
+        <ul class="list-disc pl-5 space-y-1">
+          <li v-for="warning in warnings" :key="warning.code" :data-testid="`guided-start-warning-${warning.code}`">{{ warning.text }}</li>
+        </ul>
+      </div>
+
       <div>
         <label for="guided-start-minutes" class="block text-sm font-medium text-dark mb-1">Durée à consacrer (minutes)</label>
         <input
@@ -66,6 +73,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Button from '@/components/ButtonComponent.vue'
 import { useRevisionSessionStore } from '@/stores/revisionSessions'
 import { useGuidedRevisionStore } from '@/stores/guidedRevision'
+import { useLeitnerCardStore } from '@/stores/leitnerCards'
 import { formatSessionDate } from '@/helpers/calendar'
 import { formatDuration } from '@/helpers/functions'
 
@@ -77,11 +85,14 @@ const route = useRoute()
 const router = useRouter()
 const sessionStore = useRevisionSessionStore()
 const guidedStore = useGuidedRevisionStore()
+const cardStore = useLeitnerCardStore()
 
 const loading = ref(true)
 const starting = ref(false)
 const chapterIsNew = ref(false)
 const minutes = ref(DEFAULT_MINUTES)
+// Cartes à revoir maintenant dans le système de la séance ; null tant qu'inconnu (pas de système, ou chargement en échec)
+const dueCount = ref(null)
 
 const session = computed(() => {
   const loaded = sessionStore.session
@@ -107,6 +118,30 @@ const minutesError = computed(() => {
   return ''
 })
 
+// Séance lancée avant sa date, ou système sans carte due : le moteur ne propose alors presque rien et la révision
+// s'arrête aussitôt (bilan de quelques secondes). On prévient AVANT de la créer, sans bloquer : l'étudiant décide.
+const todayIso = () => {
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+const warnings = computed(() => {
+  const list = []
+  const date = String(session.value?.date || '').slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date > todayIso()) {
+    const [y, m, d] = date.split('-').map(Number)
+    const label = new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+    list.push({ code: 'early', text: `Cette séance est prévue le ${label} : vous la lancez en avance.` })
+  }
+  if (dueCount.value === 0) {
+    list.push({
+      code: 'no-due',
+      text: 'Aucune carte de ce système n’est à revoir pour le moment : votre révision risque d’être très courte.',
+    })
+  }
+  return list
+})
+
 const backToTodo = () => router.push({ name: 'todo' })
 
 const submit = async () => {
@@ -124,5 +159,7 @@ onMounted(async () => {
   await sessionStore.fetchSessionById(Number(route.params.sessionId))
   if (plannedMinutes.value) minutes.value = Math.min(plannedMinutes.value, MAX_MINUTES)
   loading.value = false
+  const systemId = session.value?.idSystem
+  if (systemId && (await cardStore.fetchDueCards(systemId))) dueCount.value = cardStore.dueCards.length
 })
 </script>

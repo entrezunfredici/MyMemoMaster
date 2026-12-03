@@ -1,22 +1,37 @@
 <script setup>
 import { dialogDirective as vDialog } from '@/directives/dialog'
-import { onMounted, onBeforeUnmount } from 'vue'
+import { onMounted, onBeforeUnmount, watch } from 'vue'
 import { useMindMapBuilderStore } from '@/stores/mindmapBuilder'
 import { useMindMapViewSessionStore } from '@/stores/mindmapViewSessions'
 import { useMindmapPersistence } from '@/composables/useMindmapPersistence'
 import MindMapBuilder from '@/components/mindmap/MindMapBuilder.vue'
+import MindMapBoard from '@/components/mindmap/MindMapBoard.vue'
+import MindmapBoxLegend from '@/components/mindmap/MindmapBoxLegend.vue'
 
 const props = defineProps({
   diagramId: { type: Number, default: null },
   diagramMeta: { type: Object, default: null },
   mapPayload: { type: Object, default: null },
   subjects: { type: Array, default: () => [] },
-  // Parcours de révision adaptative : le bouton de sortie termine la consultation et poursuit la révision.
+  // Parcours de révision adaptative : consultation en LECTURE SEULE (aucune modification accidentelle en pleine
+  // révision) ; le bouton de sortie termine la consultation et poursuit la révision.
   guided: { type: Boolean, default: false },
 })
 const emit = defineEmits(['back'])
 const mindmapStore = useMindMapBuilderStore()
 const mindMapViewSessionStore = useMindMapViewSessionStore()
+
+// ── Consultation guidée : lecture seule ───────────────────────────────────────────
+// CHOIX: en consultation guidée, le plateau en lecture seule remplace l'éditeur complet (barre d'outils,
+// « Sauvegarder », « Nouveau »). RAISON: une étape « consulter » ne doit pas exposer de modification.
+// MindMapBuilder, qui charge d'habitude la carte dans le store, n'est pas monté : on la charge ici.
+watch(
+  () => props.mapPayload,
+  (payload) => {
+    if (props.guided && payload) mindmapStore.load(payload, props.diagramId)
+  },
+  { immediate: true }
+)
 
 // ── Chronométrage de la consultation ───────────────────────────────────────────
 // CHOIX: chronométrer uniquement l'ouverture d'une carte EXISTANTE (props.diagramId
@@ -132,13 +147,43 @@ const handleBeforeUnload = (event) => {
 // démontage normal du composant.
 const handlePageHide = () => stopTracking(true)
 
+// ── Couleurs de boîte en direct ───────────────────────────────────────────────────
+// CHOIX: re-synchroniser les couleurs (boîte Leitner des flashcards liées) toutes les 30 s tant que l'onglet
+// est visible, et dès qu'il redevient visible. RAISON: les cartes se révisent ailleurs (autre onglet, autre
+// écran) pendant que la carte reste ouverte ; sans cela la couleur d'un nœud restait celle du chargement.
+// Pas de WebSocket/SSE : aucune infrastructure temps réel dans le projet, un sondage léger suffit.
+// Vue publique : MindMapBoard n'est pas monté via cet éditeur, donc aucun appel authentifié inutile.
+const BOX_REFRESH_MS = 30000
+let boxRefreshTimer = null
+let boxRefreshing = false
+
+const refreshBoxColors = async () => {
+  if (boxRefreshing || document.visibilityState === 'hidden') return
+  boxRefreshing = true
+  try {
+    await mindmapStore.syncCardMasteries()
+  } catch {
+    // couleurs non essentielles : on garde les précédentes et on réessaiera au prochain passage
+  } finally {
+    boxRefreshing = false
+  }
+}
+
+const handleVisibilityRefresh = () => {
+  if (document.visibilityState === 'visible') refreshBoxColors()
+}
+
 onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload)
   window.addEventListener('pagehide', handlePageHide)
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  document.addEventListener('visibilitychange', handleVisibilityRefresh)
+  boxRefreshTimer = setInterval(refreshBoxColors, BOX_REFRESH_MS)
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityRefresh)
+  clearInterval(boxRefreshTimer)
   window.removeEventListener('beforeunload', handleBeforeUnload)
   window.removeEventListener('pagehide', handlePageHide)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -155,7 +200,8 @@ onBeforeUnmount(() => {
         @click="emit('back')"
       >←<span class="editor-back-label">{{ guided ? ' J’ai terminé de consulter' : ' Mes cartes mentales' }}</span></button>
       <span class="editor-map-name">{{ currentDiagramMeta?.mmName || 'Nouvelle carte' }}</span>
-      <span v-if="isSaving" class="editor-save-status">Sauvegarde…</span>
+      <span v-if="guided" class="editor-save-status editor-save-status--readonly" data-testid="mindmap-readonly-badge">Consultation · lecture seule</span>
+      <span v-else-if="isSaving" class="editor-save-status">Sauvegarde…</span>
       <span v-else-if="saveHasFailed" class="editor-save-status editor-save-status--error">
         ⚠ Connexion perdue — réessai en cours…
       </span>
@@ -164,8 +210,12 @@ onBeforeUnmount(() => {
       </span>
     </div>
 
+    <MindmapBoxLegend />
+
     <div class="editor-canvas">
+      <div v-if="guided" class="editor-guided-board"><MindMapBoard readonly /></div>
       <MindMapBuilder
+        v-else
         :map-payload="props.mapPayload"
         :id-mind-map="currentDiagramId"
         :loading="isSaving || isExporting"
@@ -262,11 +312,16 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .editor-save-status--saved { color: var(--green-800); }
+.editor-save-status--readonly { color: var(--blue-600); font-weight: 600; }
 .editor-save-status--error { color: var(--red-700); font-weight: 600; }
 
 .editor-canvas {
   flex: 1;
   min-height: 0;
+}
+
+.editor-guided-board {
+  height: 100%;
 }
 
 /* Mobile : l'éditeur occupe tout l'écran (par-dessus en-tête, bandeaux et barre de navigation) */

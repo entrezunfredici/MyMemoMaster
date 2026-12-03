@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { nextTick } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import MindmapsEditorView from '@/components/mindmap/MindmapsEditorView.vue'
 import { useMindMapViewSessionStore } from '@/stores/mindmapViewSessions'
+import { useMindMapBuilderStore } from '@/stores/mindmapBuilder'
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
@@ -69,7 +70,10 @@ const mountEditorView = (props = {}, storeOverrides = {}) =>
           },
         }),
       ],
-      stubs: { MindMapBuilder: MindMapBuilderStub },
+      stubs: {
+        MindMapBuilder: MindMapBuilderStub,
+        MindMapBoard: { name: 'MindMapBoard', props: { readonly: Boolean }, template: '<div class="board-stub" />' },
+      },
     },
   })
 
@@ -115,6 +119,88 @@ describe('MindmapsEditorView', () => {
     expect(button.attributes('aria-label')).toContain('je poursuis ma révision')
     await button.trigger('click')
     expect(wrapper.emitted('back')).toHaveLength(1)
+  })
+
+  it('parcours adaptatif - carte en LECTURE SEULE : plateau sans éditeur, ni Sauvegarder, ni Nouveau', () => {
+    const wrapper = mountEditorView({ guided: true, mapPayload: mockPayload })
+    expect(wrapper.findComponent({ name: 'MindMapBuilder' }).exists()).toBe(false)
+    const board = wrapper.findComponent({ name: 'MindMapBoard' })
+    expect(board.exists()).toBe(true)
+    expect(board.props('readonly')).toBe(true)
+    expect(wrapper.find('[data-testid="mindmap-readonly-badge"]').text()).toBe('Consultation · lecture seule')
+    expect(wrapper.find('.editor-save-status--saved').exists()).toBe(false)
+  })
+
+  it('parcours adaptatif - charge la carte dans le store (le builder qui le fait d’habitude n’est pas monté)', () => {
+    mountEditorView({ guided: true, mapPayload: mockPayload })
+    expect(useMindMapBuilderStore().load).toHaveBeenCalledWith(mockPayload, 1)
+  })
+
+  it('mode libre - éditeur complet inchangé, sans plateau seul ni mention de lecture seule', () => {
+    const wrapper = mountEditorView({ mapPayload: mockPayload })
+    expect(wrapper.findComponent({ name: 'MindMapBuilder' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'MindMapBoard' }).exists()).toBe(false)
+    expect(wrapper.find('[data-testid="mindmap-readonly-badge"]').exists()).toBe(false)
+    expect(useMindMapBuilderStore().load).not.toHaveBeenCalled()
+  })
+
+  // ── Couleurs de boîte en direct ───────────────────────────────────────────────
+
+  describe('couleurs de boîte en direct', () => {
+    const setVisibility = (state) =>
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      setVisibility('visible')
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      setVisibility('visible')
+    })
+
+    it('re-synchronise les couleurs toutes les 30 s', async () => {
+      mountEditorView({ guided: true, mapPayload: mockPayload })
+      const store = useMindMapBuilderStore()
+      store.syncCardMasteries.mockClear()
+      await vi.advanceTimersByTimeAsync(30000)
+      expect(store.syncCardMasteries).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(30000)
+      expect(store.syncCardMasteries).toHaveBeenCalledTimes(2)
+    })
+
+    it('ne sonde pas tant que l’onglet est caché, et re-synchronise dès son retour', async () => {
+      mountEditorView({ guided: true, mapPayload: mockPayload })
+      const store = useMindMapBuilderStore()
+      store.syncCardMasteries.mockClear()
+      setVisibility('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(store.syncCardMasteries).not.toHaveBeenCalled()
+      setVisibility('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flushPromises()
+      expect(store.syncCardMasteries).toHaveBeenCalledTimes(1)
+    })
+
+    it('une erreur de synchronisation est absorbée et le sondage continue', async () => {
+      mountEditorView({ guided: true, mapPayload: mockPayload })
+      const store = useMindMapBuilderStore()
+      store.syncCardMasteries.mockReset()
+      store.syncCardMasteries.mockRejectedValueOnce(new Error('réseau'))
+      await vi.advanceTimersByTimeAsync(30000)
+      await vi.advanceTimersByTimeAsync(30000)
+      expect(store.syncCardMasteries).toHaveBeenCalledTimes(2)
+    })
+
+    it('arrête le sondage au démontage', async () => {
+      const wrapper = mountEditorView({ guided: true, mapPayload: mockPayload })
+      const store = useMindMapBuilderStore()
+      store.syncCardMasteries.mockClear()
+      wrapper.unmount()
+      await vi.advanceTimersByTimeAsync(90000)
+      expect(store.syncCardMasteries).not.toHaveBeenCalled()
+    })
   })
 
   it('mode libre - le libellé historique du bouton de sortie est conservé', () => {

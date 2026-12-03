@@ -46,6 +46,7 @@
           <h2 id="guided-next" class="text-lg font-semibold text-primary mb-1">Et maintenant</h2>
           <ul class="list-disc pl-5 text-dark">
             <li v-if="masteryLine" data-testid="guided-mastery">{{ masteryLine }}</li>
+            <li v-if="progressLine" data-testid="guided-progress">{{ progressLine }}</li>
             <li v-if="summary.remaining">{{ summary.remaining.dueCards }} carte(s) encore à revoir aujourd’hui.</li>
             <li v-if="nextReviewLabel">Prochaine échéance : {{ nextReviewLabel }}.</li>
           </ul>
@@ -159,13 +160,27 @@ const summaryMessage = computed(() => {
 })
 const activeTime = computed(() => formatDuration(summary.value?.effort.activeSeconds) || 'moins d’une minute')
 const skippedLabels = computed(() => (summary.value?.skippedActivities ?? []).map(activityLabel).join(', '))
+// La maîtrise M ne compte que les cartes des boîtes 4 et 5 : elle bouge par paliers. On l'explique, et on
+// montre à côté la progression réelle (cartes montées d'une boîte / retombées en boîte 1).
 const masteryLine = computed(() => {
   const mastery = summary.value?.mastery
   if (!mastery || mastery.after === null || mastery.after === undefined) return ''
   const after = Math.round(mastery.after)
+  const label = 'Maîtrise de vos cartes (cartes arrivées en boîte 4 ou 5)'
   return mastery.before === null || mastery.before === undefined
-    ? `Maîtrise de vos cartes : ${after} %.`
-    : `Maîtrise de vos cartes : ${Math.round(mastery.before)} % → ${after} %.`
+    ? `${label} : ${after} %.`
+    : `${label} : ${Math.round(mastery.before)} % → ${after} %.`
+})
+const progressLine = computed(() => {
+  const mastery = summary.value?.mastery
+  const advanced = mastery?.advancedCards ?? 0
+  const reset = mastery?.resetCards ?? 0
+  if (advanced + reset === 0) return ''
+  const parts = []
+  if (advanced > 0) parts.push(`${advanced} carte(s) montée(s) d’une boîte`)
+  if (reset > 0) parts.push(`${reset} retombée(s) en boîte 1`)
+  const stable = mastery.before === mastery.after && advanced > 0
+  return `${parts.join(', ')}${stable ? ' : la maîtrise n’évolue qu’une fois les cartes arrivées en boîte 4 ou 5' : ''}.`
 })
 const nextReviewLabel = computed(() => {
   const at = summary.value?.remaining?.nextReviewAt

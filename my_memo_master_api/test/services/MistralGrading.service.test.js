@@ -189,6 +189,17 @@ describe('MistralGradingService', () => {
       expect(system).toContain("n'écris « hors sujet » que pour une réponse sans rapport")
     })
 
+    it('grade - le prompt interdit de confondre deux notions voisines et plafonne une justification fausse', async () => {
+      const fetchSpy = mockFetchVerdict({ score: 0, reason: 'ok' })
+      await mistralGradingService.grade(REFS, 'réponse', 'Q ?')
+      const system = JSON.parse(fetchSpy.mock.calls[0][1].body).messages[0].content
+      expect(system).toContain('Deux notions voisines ne sont PAS interchangeables')
+      expect(system).toContain('note au plus 0.2')
+      expect(system).toContain('« pseudo- »')
+      expect(system).toContain('plafonne la note à 0.6')
+      expect(system).toContain('justification ou une conséquence FAUSSE')
+    })
+
     it.each([[1.2], [-0.1], ['abc'], [null], [undefined], [Number.NaN]])(
       'snapToGrid - valeur invalide %s - null (repli dégradé)',
       (raw) => {

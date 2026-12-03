@@ -8,6 +8,7 @@ vi.mock('vue-router', async (importOriginal) => ({ ...(await importOriginal()), 
 import GuidedRevisionStartPage from '@/pages/GuidedRevisionStartPage.vue'
 import { useRevisionSessionStore } from '@/stores/revisionSessions'
 import { useGuidedRevisionStore } from '@/stores/guidedRevision'
+import { useLeitnerCardStore } from '@/stores/leitnerCards'
 
 const ButtonStub = { props: ['callback', 'disabled'], template: '<button type="button" :disabled="disabled" @click="callback?.()"><slot /></button>' }
 const SESSION = {
@@ -22,14 +23,22 @@ const SESSION = {
   test: { testId: 2, name: 'Série de cinématique' },
 }
 
-async function mountPage({ session = SESSION, fetched = true } = {}) {
+// `dueCards` : cartes à revoir renvoyées par le serveur ; `dueFetched` : false simule un échec de chargement.
+async function mountPage({ session = SESSION, fetched = true, dueCards = [{ idCard: 1 }], dueFetched = true } = {}) {
   const wrapper = mount(GuidedRevisionStartPage, {
     global: {
-      plugins: [createTestingPinia({ createSpy: vi.fn, stubActions: true, initialState: { revisionSessions: { session } } })],
+      plugins: [
+        createTestingPinia({
+          createSpy: vi.fn,
+          stubActions: true,
+          initialState: { revisionSessions: { session }, leitnerCards: { dueCards } },
+        }),
+      ],
       components: { Button: ButtonStub },
     },
   })
   useRevisionSessionStore().fetchSessionById.mockResolvedValue(fetched)
+  useLeitnerCardStore().fetchDueCards.mockResolvedValue(dueFetched)
   await flushPromises()
   return wrapper
 }
@@ -60,6 +69,49 @@ describe('GuidedRevisionStartPage', () => {
   it('créneau de plus de 4 heures - durée bornée à 240 minutes', async () => {
     const wrapper = await mountPage({ session: { ...SESSION, startTime: '08:00:00', endTime: '20:00:00' } })
     expect(wrapper.find('#guided-start-minutes').element.value).toBe('240')
+  })
+
+  describe('avertissements avant de commencer', () => {
+    const PAST = { ...SESSION, date: '2020-01-15' }
+    const FUTURE = { ...SESSION, date: '2099-06-06' }
+
+    it('séance du jour ou passée avec des cartes dues - aucun avertissement', async () => {
+      const wrapper = await mountPage({ session: PAST })
+      expect(wrapper.find('[data-testid="guided-start-warnings"]').exists()).toBe(false)
+    })
+
+    it('séance future - prévient qu’elle est lancée en avance, avec sa date', async () => {
+      const wrapper = await mountPage({ session: FUTURE })
+      expect(wrapper.find('[data-testid="guided-start-warning-early"]').text()).toMatch(/prévue le .*6 juin.* : vous la lancez en avance\./)
+    })
+
+    it('aucune carte due - prévient que la révision risque d’être très courte', async () => {
+      const wrapper = await mountPage({ session: PAST, dueCards: [] })
+      expect(useLeitnerCardStore().fetchDueCards).toHaveBeenCalledWith(1)
+      expect(wrapper.find('[data-testid="guided-start-warning-no-due"]').text()).toContain('Aucune carte de ce système n’est à revoir')
+    })
+
+    it('séance en avance ET sans carte due - les deux avertissements', async () => {
+      const wrapper = await mountPage({ session: FUTURE, dueCards: [] })
+      expect(wrapper.findAll('[data-testid^="guided-start-warning-"]')).toHaveLength(2)
+    })
+
+    it('chargement des cartes dues en échec - pas de faux avertissement « aucune carte »', async () => {
+      const wrapper = await mountPage({ session: PAST, dueCards: [], dueFetched: false })
+      expect(wrapper.find('[data-testid="guided-start-warning-no-due"]').exists()).toBe(false)
+    })
+
+    it('séance sans système de cartes - aucune requête de cartes dues', async () => {
+      const wrapper = await mountPage({ session: { ...PAST, idSystem: null, leitnerSystem: null } })
+      expect(useLeitnerCardStore().fetchDueCards).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-testid="guided-start-warnings"]').exists()).toBe(false)
+    })
+
+    it('les avertissements ne bloquent pas : le bouton Commencer reste actif', async () => {
+      const wrapper = await mountPage({ session: FUTURE, dueCards: [] })
+      const button = wrapper.findAll('button').find((b) => b.text() === 'Commencer ma révision')
+      expect(button.element.disabled).toBe(false)
+    })
   })
 
   it('séance de l’URL différente de celle en mémoire - affichée comme introuvable', async () => {

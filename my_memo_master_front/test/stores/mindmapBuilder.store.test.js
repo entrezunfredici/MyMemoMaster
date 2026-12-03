@@ -246,6 +246,57 @@ describe('useMindMapBuilderStore', () => {
     expect(store.map.nodes[id].style.secondaryColor).toBe('#0000ff')
   })
 
+  it('syncCardMasteries — alimente la légende : une entrée par boîte réellement utilisée, triée', async () => {
+    mockGet.mockResolvedValueOnce({
+      data: [
+        { idCard: 5, leitnerBox: { level: 2, color: 16711680 } },
+        { idCard: 6, leitnerBox: { level: 1, color: 255 } },
+        { idCard: 7, leitnerBox: { level: 1, color: 255 } },
+      ],
+    })
+    const store = useMindMapBuilderStore()
+    store.new('Sujet')
+    const a = store.map.subjectNodeId
+    const b = store.addNode({ label: 'B', type: 'text', parentId: a })
+    const c = store.addNode({ label: 'C', type: 'text', parentId: a })
+    for (const [id, card] of [[a, 5], [b, 6], [c, 7]]) {
+      store.map.nodes[id].idCard = card
+      store.map.nodes[id].idSystem = 3
+    }
+    await store.syncCardMasteries()
+    expect(store.boxLegend).toEqual([
+      { level: 1, color: '#0000ff' },
+      { level: 2, color: '#ff0000' },
+    ])
+  })
+
+  it('syncCardMasteries — sans nœud lié, la légende est vide ; new() la remet à zéro', async () => {
+    const store = useMindMapBuilderStore()
+    store.boxLegend = [{ level: 4, color: '#0affce' }]
+    store.new('Sujet')
+    expect(store.boxLegend).toEqual([])
+    store.boxLegend = [{ level: 4, color: '#0affce' }]
+    await store.syncCardMasteries()
+    expect(store.boxLegend).toEqual([])
+  })
+
+  it('syncCardMasteries — re-synchronisation : la carte change de boîte, le nœud et la légende suivent, sans marquer la carte modifiée', async () => {
+    mockGet
+      .mockResolvedValueOnce({ data: [{ idCard: 5, leitnerBox: { level: 1, color: 255 } }] })
+      .mockResolvedValueOnce({ data: [{ idCard: 5, leitnerBox: { level: 2, color: 16711680 } }] })
+    const store = useMindMapBuilderStore()
+    store.new('Sujet')
+    const id = store.map.subjectNodeId
+    store.map.nodes[id].idCard = 5
+    store.map.nodes[id].idSystem = 3
+    await store.syncCardMasteries()
+    expect(store.map.nodes[id].style.secondaryColor).toBe('#0000ff')
+    await store.syncCardMasteries()
+    expect(store.map.nodes[id].style.secondaryColor).toBe('#ff0000')
+    expect(store.boxLegend).toEqual([{ level: 2, color: '#ff0000' }])
+    expect(store.isDirty).toBe(false)
+  })
+
   it("syncCardMasteries — n'appelle pas l'API si aucun nœud n'est lié", async () => {
     const store = useMindMapBuilderStore()
     store.new('Sujet')
