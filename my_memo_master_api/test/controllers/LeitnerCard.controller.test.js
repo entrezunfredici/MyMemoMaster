@@ -353,6 +353,51 @@ describe('LeitnerCard Controller', () => {
       expect(res.status).toBe(401)
     })
 
+    it('200 — transmet le runId du parcours adaptatif au service', async () => {
+      leitnerCardService.correctResponse.mockResolvedValue({ success: true })
+
+      const res = await request(app)
+        .post(`${BASE}/leitnercards/response`)
+        .set('Authorization', `Bearer ${makeToken()}`)
+        .send({ cardId: 1, studentAnswer: 'Réponse', runId: '12' })
+
+      expect(res.status).toBe(200)
+      expect(leitnerCardService.correctResponse).toHaveBeenCalledWith(1, 'Réponse', 1, 12)
+    })
+
+    it('200 — sans runId, le service reçoit null (comportement historique)', async () => {
+      leitnerCardService.correctResponse.mockResolvedValue({ success: true })
+
+      await request(app)
+        .post(`${BASE}/leitnercards/response`)
+        .set('Authorization', `Bearer ${makeToken()}`)
+        .send({ cardId: 1, studentAnswer: 'Réponse' })
+
+      expect(leitnerCardService.correctResponse).toHaveBeenCalledWith(1, 'Réponse', 1, null)
+    })
+
+    it('400 — runId invalide', async () => {
+      const res = await request(app)
+        .post(`${BASE}/leitnercards/response`)
+        .set('Authorization', `Bearer ${makeToken()}`)
+        .send({ cardId: 1, studentAnswer: 'Réponse', runId: 'abc' })
+
+      expect(res.status).toBe(400)
+      expect(leitnerCardService.correctResponse).not.toHaveBeenCalled()
+    })
+
+    it.each([400, 404, 409])('%i — le parcours adaptatif refuse la réponse : message du service', async (statusCode) => {
+      leitnerCardService.correctResponse.mockRejectedValue(Object.assign(new Error('Message du parcours'), { statusCode }))
+
+      const res = await request(app)
+        .post(`${BASE}/leitnercards/response`)
+        .set('Authorization', `Bearer ${makeToken()}`)
+        .send({ cardId: 1, studentAnswer: 'Réponse', runId: 5 })
+
+      expect(res.status).toBe(statusCode)
+      expect(res.body).toEqual({ message: 'Message du parcours' })
+    })
+
     it('500 — le service échoue', async () => {
       leitnerCardService.correctResponse.mockRejectedValue(new Error('AI error'))
 

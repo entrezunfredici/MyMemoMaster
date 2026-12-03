@@ -9,6 +9,8 @@ const {
   LeitnerSystemsUsers
 } = require('../models')
 const mistralGradingService = require('./MistralGrading.service')
+const leitnerAttemptService = require('./LeitnerAttempt.service')
+const logger = require('../helpers/logger')
 const rightsCache = require('../helpers/leitnerRightsCache')
 
 class LeitnerCardService {
@@ -125,9 +127,12 @@ class LeitnerCardService {
    * @param {number} cardId - ID de la carte
    * @param {string} studentAnswer - Réponse saisie par l'étudiant
    * @param {number|null} [userId] - Utilisateur (plafond quotidien de corrections par Mistral)
+   * @param {number|null} [runId] - Parcours de révision adaptative : si fourni, la réponse est journalisée pour le
+   *   taux de rappel (C-07.02). Sans lui, comportement inchangé.
+   * @throws {Error} Avec `runId` : statusCode 404, 409 ou 400 si le parcours n'accepte pas cette réponse (avant toute correction)
    * @returns {Promise<{ success: boolean, correction: string, score: number, explanation: string, decision_zone: string, degraded?: boolean, degraded_message?: string }|null>}
    */
-  async correctResponse(cardId, studentAnswer, userId = null) {
+  async correctResponse(cardId, studentAnswer, userId = null, runId = null) {
     const card = await LeitnerCard.findByPk(cardId, {
       include: [
         { model: LeitnerBox, as: 'leitnerBox' },
@@ -136,6 +141,16 @@ class LeitnerCardService {
     })
 
     if (!card) return null
+
+    // Parcours adaptatif : refus avant toute correction (aucun quota Mistral consommé, aucune carte modifiée).
+    if (runId) {
+      await leitnerAttemptService.assertRunAcceptsAnswer({
+        runId,
+        userId,
+        idSystem: card.leitnerBox.idSystem,
+        idCard: card.idCard
+      })
+    }
 
     const question = card.question
     let isCorrect, gradeResult
@@ -191,6 +206,24 @@ class LeitnerCardService {
       correct_count: isCorrect ? card.correct_count + 1 : card.correct_count,
       incorrect_count: isCorrect ? card.incorrect_count : card.incorrect_count + 1
     })
+
+    if (runId) {
+      // CHOIX: journalisation best-effort après la mise à jour de la carte, hors transaction
+      // RAISON: la progression Leitner de l'étudiant ne doit jamais être perdue ni bloquée par le journal ; une
+      // tentative manquante sous-estime au pire légèrement le taux de rappel (voir DECISIONS.md 2026-12-03).
+      try {
+        await leitnerAttemptService.recordAttempt({
+          userId,
+          idCard: card.idCard,
+          idSystem: systemId,
+          runId,
+          isCorrect: Boolean(isCorrect),
+          isReliable: leitnerAttemptService.isReliableResult(gradeResult)
+        })
+      } catch (error) {
+        logger.error(`Journal de tentatives : échec pour la carte ${card.idCard} du parcours ${runId} : ${error?.message || error}`)
+      }
+    }
 
     return {
       success: isCorrect,

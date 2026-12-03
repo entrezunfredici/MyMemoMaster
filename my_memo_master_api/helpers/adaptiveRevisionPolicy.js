@@ -97,20 +97,28 @@ function classifyMastery(mastery, config) {
  * erreur technique) est exclue du taux sans être remplacée par la suivante.
  *
  * @param {Array<{cardId: *, correct: boolean, reliable: boolean}>} attempts - Tentatives, ordre chronologique
- * @returns {{rate: number|null, sample: number}} Taux en % (null si aucune donnée fiable) et nombre de réponses fiables
+ * @returns {{rate: number|null, sample: number, correct: number, excluded: number, failedCardIds: Array}}
+ *   Taux en % (null si aucune donnée fiable), nombre de réponses fiables, nombre de bonnes réponses parmi elles,
+ *   nombre de premières tentatives exclues (non fiables) et cartes dont la première tentative fiable est fausse
  */
 function computeRecallRate(attempts) {
   const seen = new Set()
+  const failedCardIds = []
   let sample = 0
   let correct = 0
+  let excluded = 0
   for (const attempt of attempts || []) {
     if (seen.has(attempt.cardId)) continue
     seen.add(attempt.cardId)
-    if (attempt.reliable !== true) continue
+    if (attempt.reliable !== true) {
+      excluded += 1
+      continue
+    }
     sample += 1
     if (attempt.correct === true) correct += 1
+    else failedCardIds.push(attempt.cardId)
   }
-  return { rate: sample === 0 ? null : (100 * correct) / sample, sample }
+  return { rate: sample === 0 ? null : (100 * correct) / sample, sample, correct, excluded, failedCardIds }
 }
 
 /**

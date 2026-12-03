@@ -170,6 +170,12 @@ router.put(
  *               studentAnswer:
  *                 type: string
  *                 example: "La photosynthèse est le processus par lequel les plantes produisent de l'énergie."
+ *               runId:
+ *                 type: integer
+ *                 description: >
+ *                   Facultatif. Parcours de révision adaptative auquel rattacher la réponse (journal de tentatives
+ *                   qui alimente le taux de rappel). Le parcours doit appartenir à l'utilisateur, être actif et avoir
+ *                   un rappel en cours ; la réponse est refusée avant toute correction sinon. Sans runId, aucun changement.
  *     responses:
  *       200:
  *         description: Résultat de la correction avec mise à jour Leitner.
@@ -189,8 +195,12 @@ router.put(
  *                 decision_zone:
  *                   type: string
  *                   enum: [high, low, inversion]
+ *       400:
+ *         description: Données invalides, ou (avec runId) carte hors du système ou du bloc du parcours.
  *       404:
- *         description: Carte introuvable ou aucune réponse correcte définie.
+ *         description: Carte introuvable ou aucune réponse correcte définie, ou (avec runId) parcours introuvable.
+ *       409:
+ *         description: Avec runId, parcours inactif ou aucun rappel en cours.
  *       500:
  *         description: Erreur serveur.
  */

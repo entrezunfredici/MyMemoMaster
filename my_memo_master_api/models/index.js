@@ -61,6 +61,9 @@ models.AiUsageLog = require('./AiUsageLog.model')(instance)
 models.UserOAuthAccount = require('./UserOAuthAccount.model')(instance)
 models.StudyPreference = require('./StudyPreference.model')(instance)
 models.HolidaySchedule = require('./HolidaySchedule.model')(instance)
+models.AdaptiveRevisionRun = require('./AdaptiveRevisionRun.model')(instance)
+models.AdaptiveRevisionStep = require('./AdaptiveRevisionStep.model')(instance)
+models.LeitnerAttempt = require('./LeitnerAttempt.model')(instance)
 
 Object.keys(models).forEach((modelName) => {
   if (models[modelName].associate) {

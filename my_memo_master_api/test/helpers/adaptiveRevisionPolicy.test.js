@@ -68,7 +68,7 @@ describe('computeRecallRate / reliableFirstAttemptRate', () => {
   // ARE-UT-06
   it('reliableFirstAttemptRate - 2 bonnes réponses sur 2 - retourne null (échantillon insuffisant)', () => {
     expect(reliableFirstAttemptRate(attempts(2, 2))).toBeNull()
-    expect(computeRecallRate(attempts(2, 2))).toEqual({ rate: 100, sample: 2 })
+    expect(computeRecallRate(attempts(2, 2))).toMatchObject({ rate: 100, sample: 2 })
   })
 
   it('reliableFirstAttemptRate - 5 réponses fiables - retourne le taux', () => {
@@ -81,7 +81,7 @@ describe('computeRecallRate / reliableFirstAttemptRate', () => {
       { cardId: 'a', correct: false, reliable: true },
       { cardId: 'a', correct: true, reliable: true }
     ]
-    expect(computeRecallRate(list)).toEqual({ rate: 0, sample: 1 })
+    expect(computeRecallRate(list)).toMatchObject({ rate: 0, sample: 1, correct: 0, failedCardIds: ['a'] })
   })
 
   // ARE-UT-16
@@ -91,7 +91,7 @@ describe('computeRecallRate / reliableFirstAttemptRate', () => {
       { cardId: 'b', correct: false, reliable: false },
       { cardId: 'c', correct: true, reliable: true }
     ]
-    expect(computeRecallRate(list)).toEqual({ rate: 100, sample: 1 })
+    expect(computeRecallRate(list)).toMatchObject({ rate: 100, sample: 1, correct: 1, excluded: 2, failedCardIds: [] })
   })
 
   it('computeRecallRate - première tentative non fiable puis réussie - la seconde ne remplace pas la première', () => {
@@ -99,12 +99,13 @@ describe('computeRecallRate / reliableFirstAttemptRate', () => {
       { cardId: 'a', correct: false, reliable: false },
       { cardId: 'a', correct: true, reliable: true }
     ]
-    expect(computeRecallRate(list)).toEqual({ rate: null, sample: 0 })
+    expect(computeRecallRate(list)).toMatchObject({ rate: null, sample: 0, excluded: 1 })
   })
 
   it('computeRecallRate - aucune donnée - retourne null', () => {
-    expect(computeRecallRate([])).toEqual({ rate: null, sample: 0 })
-    expect(computeRecallRate(undefined)).toEqual({ rate: null, sample: 0 })
+    const empty = { rate: null, sample: 0, correct: 0, excluded: 0, failedCardIds: [] }
+    expect(computeRecallRate([])).toEqual(empty)
+    expect(computeRecallRate(undefined)).toEqual(empty)
   })
 })
 

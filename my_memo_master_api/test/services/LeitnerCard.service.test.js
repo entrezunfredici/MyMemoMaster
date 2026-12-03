@@ -34,12 +34,22 @@ jest.mock('../../services/MistralGrading.service', () => ({
   grade: jest.fn()
 }))
 
+jest.mock('../../services/LeitnerAttempt.service', () => ({
+  assertRunAcceptsAnswer: jest.fn(),
+  recordAttempt: jest.fn(),
+  isReliableResult: jest.fn((result) => Boolean(result) && result.degraded !== true)
+}))
+
+jest.mock('../../helpers/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }))
+
 jest.mock('../../helpers/leitnerRightsCache', () => ({
   getCachedRights: jest.fn().mockResolvedValue(null),
   setCachedRights: jest.fn().mockResolvedValue(undefined)
 }))
 
 const mistralGradingService = require('../../services/MistralGrading.service')
+const leitnerAttemptService = require('../../services/LeitnerAttempt.service')
+const logger = require('../../helpers/logger')
 const rightsCache = require('../../helpers/leitnerRightsCache')
 
 describe('LeitnerCardService', () => {
@@ -519,5 +529,125 @@ describe('LeitnerCardService', () => {
     const result = await LeitnerCardService.getCardSystem(999)
 
     expect(result).toBeNull()
+  })
+})
+
+// ─── correctResponse — rattachement à un parcours adaptatif (C-07.02) ─────────
+
+describe('LeitnerCardService.correctResponse - parcours adaptatif', () => {
+  const makeCard = () => ({
+    idCard: 7,
+    idBox: 1,
+    idQuestion: 42,
+    leitnerBox: { level: 1, idSystem: 10 },
+    review_count: 0,
+    correct_count: 0,
+    incorrect_count: 0,
+    update: jest.fn()
+  })
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    LeitnerCard.findByPk.mockResolvedValue(makeCard())
+    Response.findAll.mockResolvedValue([{ content: 'Paris' }])
+    LeitnerBox.findOne.mockResolvedValue({ idBox: 2, intervall: 1000 })
+    mistralGradingService.grade.mockResolvedValue({ is_correct: true, score: 0.9, explanation: 'ok', decision_zone: 'high' })
+    leitnerAttemptService.assertRunAcceptsAnswer.mockResolvedValue({ id: 5 })
+    leitnerAttemptService.recordAttempt.mockResolvedValue({})
+  })
+
+  test('correctResponse - sans runId - ne touche pas au journal (comportement historique)', async () => {
+    await LeitnerCardService.correctResponse(7, 'Paris', 1)
+
+    expect(leitnerAttemptService.assertRunAcceptsAnswer).not.toHaveBeenCalled()
+    expect(leitnerAttemptService.recordAttempt).not.toHaveBeenCalled()
+  })
+
+  test('correctResponse - avec runId - vérifie le parcours avant de corriger puis journalise la tentative fiable', async () => {
+    const order = []
+    leitnerAttemptService.assertRunAcceptsAnswer.mockImplementation(async () => order.push('verification'))
+    mistralGradingService.grade.mockImplementation(async () => {
+      order.push('correction')
+      return { is_correct: true, score: 0.9, explanation: 'ok', decision_zone: 'high' }
+    })
+
+    const result = await LeitnerCardService.correctResponse(7, 'Paris', 1, 5)
+
+    expect(order).toEqual(['verification', 'correction'])
+    expect(leitnerAttemptService.assertRunAcceptsAnswer).toHaveBeenCalledWith({ runId: 5, userId: 1, idSystem: 10, idCard: 7 })
+    expect(leitnerAttemptService.recordAttempt).toHaveBeenCalledWith({
+      userId: 1,
+      idCard: 7,
+      idSystem: 10,
+      runId: 5,
+      isCorrect: true,
+      isReliable: true
+    })
+    expect(result.success).toBe(true)
+  })
+
+  test('correctResponse - mauvaise réponse avec runId - journalise une réponse fausse', async () => {
+    mistralGradingService.grade.mockResolvedValue({ is_correct: false, score: 0.1, explanation: 'non', decision_zone: 'low' })
+
+    await LeitnerCardService.correctResponse(7, 'Lyon', 1, 5)
+
+    expect(leitnerAttemptService.recordAttempt).toHaveBeenCalledWith(expect.objectContaining({ isCorrect: false, isReliable: true }))
+  })
+
+  test('correctResponse - correction dégradée avec runId - journalisée comme non fiable', async () => {
+    mistralGradingService.grade.mockResolvedValue({ is_correct: true, score: 0.8, explanation: 'repli', decision_zone: 'high', degraded: true, degraded_message: 'repli' })
+
+    const result = await LeitnerCardService.correctResponse(7, 'Paris', 1, 5)
+
+    expect(leitnerAttemptService.recordAttempt).toHaveBeenCalledWith(expect.objectContaining({ isCorrect: true, isReliable: false }))
+    expect(result.degraded).toBe(true)
+  })
+
+  test('correctResponse - parcours refusé - propage l\'erreur sans corriger ni modifier la carte', async () => {
+    const card = makeCard()
+    LeitnerCard.findByPk.mockResolvedValue(card)
+    leitnerAttemptService.assertRunAcceptsAnswer.mockRejectedValue(Object.assign(new Error('Parcours inactif'), { statusCode: 409 }))
+
+    await expect(LeitnerCardService.correctResponse(7, 'Paris', 1, 5)).rejects.toMatchObject({ statusCode: 409 })
+
+    expect(mistralGradingService.grade).not.toHaveBeenCalled()
+    expect(card.update).not.toHaveBeenCalled()
+    expect(leitnerAttemptService.recordAttempt).not.toHaveBeenCalled()
+  })
+
+  test('correctResponse - échec du journal - la correction et la progression Leitner sont conservées, l\'erreur est journalisée', async () => {
+    const card = makeCard()
+    LeitnerCard.findByPk.mockResolvedValue(card)
+    leitnerAttemptService.recordAttempt.mockRejectedValue(new Error('base indisponible'))
+
+    const result = await LeitnerCardService.correctResponse(7, 'Paris', 1, 5)
+
+    expect(result.success).toBe(true)
+    expect(card.update).toHaveBeenCalled()
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('carte 7 du parcours 5'))
+  })
+
+  test('correctResponse - carte sans réponse correcte définie avec runId - rien n\'est journalisé', async () => {
+    Response.findAll.mockResolvedValue([])
+
+    const result = await LeitnerCardService.correctResponse(7, 'Paris', 1, 5)
+
+    expect(result).toBeNull()
+    expect(leitnerAttemptService.recordAttempt).not.toHaveBeenCalled()
+  })
+
+  test('correctResponse - erreur technique de correction avec runId - propagée, aucune tentative journalisée', async () => {
+    mistralGradingService.grade.mockRejectedValue(Object.assign(new Error('IA indisponible'), { statusCode: 503 }))
+
+    await expect(LeitnerCardService.correctResponse(7, 'Paris', 1, 5)).rejects.toMatchObject({ statusCode: 503 })
+
+    expect(leitnerAttemptService.recordAttempt).not.toHaveBeenCalled()
+  })
+
+  test('correctResponse - carte introuvable avec runId - retourne null sans vérifier le parcours', async () => {
+    LeitnerCard.findByPk.mockResolvedValue(null)
+
+    expect(await LeitnerCardService.correctResponse(7, 'Paris', 1, 5)).toBeNull()
+    expect(leitnerAttemptService.assertRunAcceptsAnswer).not.toHaveBeenCalled()
   })
 })

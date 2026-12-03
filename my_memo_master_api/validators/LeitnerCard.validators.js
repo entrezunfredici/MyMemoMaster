@@ -25,5 +25,7 @@ exports.updateCard = [
 
 exports.correctResponse = [
   body('cardId').isInt({ min: 1 }).withMessage('cardId doit être un entier positif'),
-  body('studentAnswer').trim().notEmpty().withMessage("La réponse de l'étudiant est requise")
+  body('studentAnswer').trim().notEmpty().withMessage("La réponse de l'étudiant est requise"),
+  // Facultatif : parcours de révision adaptative auquel rattacher la réponse (journal de tentatives).
+  body('runId').optional().isInt({ min: 1 }).withMessage('runId doit être un entier positif').toInt()
 ]

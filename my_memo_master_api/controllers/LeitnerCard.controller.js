@@ -73,12 +73,18 @@ exports.updateCard = async (req, res) => {
 
 exports.correctResponse = async (req, res) => {
   try {
-    const result = await leitnerCardService.correctResponse(req.body.cardId, req.body.studentAnswer, req.user?.id ?? null)
+    const result = await leitnerCardService.correctResponse(
+      req.body.cardId,
+      req.body.studentAnswer,
+      req.user?.id ?? null,
+      req.body.runId ?? null
+    )
     if (!result) return res.status(404).json({ message: 'Carte ou réponse introuvable.' })
     res.status(200).json(result)
   } catch (error) {
     logger.error(error?.message || error)
-    if (error?.statusCode === 503) return res.status(503).json({ message: error.message })
+    // 503 : correction IA indisponible ; 400/404/409 : parcours adaptatif qui n'accepte pas la réponse (message français du service).
+    if ([400, 404, 409, 503].includes(error?.statusCode)) return res.status(error.statusCode).json({ message: error.message })
     res.status(500).json({ message: 'Erreur lors du traitement de la réponse.' })
   }
 }
