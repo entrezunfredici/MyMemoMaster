@@ -14,7 +14,9 @@ jest.mock('../../jobs/kpiAlert.cron', () => ({ startKpiAlertCron: jest.fn() }))
 jest.mock('../../helpers/logger', () => ({ info: jest.fn(), error: jest.fn(), warn: jest.fn() }))
 
 const bcrypt = require('bcryptjs')
-const { syncModels, LeitnerSystem, LeitnerBox, LeitnerCard, Question, User, Role, LeitnerAttempt, AdaptiveRevisionRun } = require('../../models')
+const { syncModels, LeitnerSystem, LeitnerBox, LeitnerCard, Question, Response, User, Role, LeitnerAttempt, AdaptiveRevisionRun } = require('../../models')
+const leitnerCardService = require('../../services/LeitnerCard.service')
+const mistralGradingService = require('../../services/MistralGrading.service')
 const attemptService = require('../../services/LeitnerAttempt.service')
 const { nextActivity, reliableFirstAttemptRate } = require('../../helpers/adaptiveRevisionPolicy')
 
@@ -140,5 +142,32 @@ describe('Leitner — journal de tentatives (base réelle)', () => {
       { hasStartedActivity: true, firstAttempts, attemptedCardIds }
     )
     expect(decision.type).toBe('SUMMARY')
+  })
+
+  describe('correctResponse avec runId — atomicité carte + tentative (base réelle)', () => {
+    const answerWith = async (runId) => {
+      const card = cards[5]
+      await Response.destroy({ where: { idQuestion: card.idQuestion } })
+      await Response.create({ content: 'Paris', correction: true, idQuestion: card.idQuestion })
+      jest.spyOn(mistralGradingService, 'grade').mockResolvedValue({ is_correct: true, score: 1, explanation: 'ok', decision_zone: 'high' })
+      // Le contrôle du parcours est isolé : seule l'écriture (carte + tentative) est éprouvée ici
+      jest.spyOn(attemptService, 'assertRunAcceptsAnswer').mockResolvedValue({ id: runId })
+      return leitnerCardService.correctResponse(card.idCard, 'Paris', userA.userId, runId)
+    }
+    afterEach(() => jest.restoreAllMocks())
+
+    it('écriture réussie - la carte avance ET la tentative est journalisée', async () => {
+      const before = (await LeitnerCard.findByPk(cards[5].idCard)).review_count
+      await answerWith(RUN)
+      expect((await LeitnerCard.findByPk(cards[5].idCard)).review_count).toBe(before + 1)
+      expect(await LeitnerAttempt.count({ where: { runId: RUN, idCard: cards[5].idCard } })).toBe(1)
+    })
+
+    it('tentative refusée par la base (parcours inexistant) - la carte n’a PAS avancé et aucune tentative n’existe', async () => {
+      const before = (await LeitnerCard.findByPk(cards[5].idCard)).review_count
+      await expect(answerWith(99999)).rejects.toThrow()
+      expect((await LeitnerCard.findByPk(cards[5].idCard)).review_count).toBe(before)
+      expect(await LeitnerAttempt.count()).toBe(0)
+    })
   })
 })

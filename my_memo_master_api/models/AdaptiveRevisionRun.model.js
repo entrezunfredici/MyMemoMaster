@@ -76,6 +76,12 @@ module.exports = (instance) => {
         type: DataTypes.DATE,
         allowNull: true
       },
+      // Dernier signe de vie (action de l'étudiant ou battement de l'écran ouvert) : au-delà du délai d'inactivité, un
+      // parcours actif est mis en pause automatiquement (le temps compte jusqu'à cet instant).
+      lastActivityAt: {
+        type: DataTypes.DATE,
+        allowNull: true
+      },
       startedAt: {
         type: DataTypes.DATE,
         allowNull: false,

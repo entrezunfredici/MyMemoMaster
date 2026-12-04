@@ -182,8 +182,8 @@ describe('API — parcours de révision adaptative', () => {
 
       expect(response.status).toBe(200)
       expect(response.body).toEqual([
-        { runId: b.runId, revisionSessionId: second.id, status: 'active' },
-        { runId: a.runId, revisionSessionId: first.id, status: 'paused' },
+        { runId: b.runId, revisionSessionId: second.id, status: 'active', remainingSeconds: expect.any(Number) },
+        { runId: a.runId, revisionSessionId: first.id, status: 'paused', remainingSeconds: expect.any(Number) },
       ])
     })
 
@@ -355,6 +355,16 @@ describe('API — parcours de révision adaptative', () => {
       expect(abandoned.body.status).toBe('abandoned')
       expect(await LeitnerAttempt.count({ where: { runId: started.runId } })).toBe(2)
       expect((await post(userA.userId, started.runId, 'resume')).status).toBe(409)
+    })
+
+    it('POST /heartbeat - propriétaire 200 sans changer la version ; autre utilisateur 404 ; sans jeton 401', async () => {
+      const session = await createSession()
+      const { body: started } = await start(userA.userId, { revisionSessionId: session.id })
+      const mine = await post(userA.userId, started.runId, 'heartbeat')
+      expect(mine.status).toBe(200)
+      expect(mine.body).toMatchObject({ runId: started.runId, status: 'active', version: started.version })
+      expect((await post(userB.userId, started.runId, 'heartbeat')).status).toBe(404)
+      expect((await request(app).post(`${API}/${started.runId}/heartbeat`).send({})).status).toBe(401)
     })
 
     it('pause / finish / abandon - parcours d\'un autre utilisateur - répondent 404', async () => {

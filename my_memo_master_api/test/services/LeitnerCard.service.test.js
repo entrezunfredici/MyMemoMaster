@@ -4,10 +4,13 @@ const {
   LeitnerBox,
   Response,
   LeitnerSystem,
-  LeitnerSystemsUsers
+  LeitnerSystemsUsers,
+  instance
 } = require('../../models')
 
 jest.mock('../../models', () => ({
+  // transaction(cb) : exécute le callback avec un jeton de transaction ; une erreur le fait échouer (rollback simulé)
+  instance: { transaction: jest.fn(async (cb) => cb({ id: 'tx' })) },
   LeitnerCard: {
     findAll: jest.fn(),
     findByPk: jest.fn(),
@@ -49,7 +52,6 @@ jest.mock('../../helpers/leitnerRightsCache', () => ({
 
 const mistralGradingService = require('../../services/MistralGrading.service')
 const leitnerAttemptService = require('../../services/LeitnerAttempt.service')
-const logger = require('../../helpers/logger')
 const rightsCache = require('../../helpers/leitnerRightsCache')
 
 describe('LeitnerCardService', () => {
@@ -582,7 +584,7 @@ describe('LeitnerCardService.correctResponse - parcours adaptatif', () => {
       runId: 5,
       isCorrect: true,
       isReliable: true
-    })
+    }, { transaction: { id: 'tx' } })
     expect(result.success).toBe(true)
   })
 
@@ -591,7 +593,7 @@ describe('LeitnerCardService.correctResponse - parcours adaptatif', () => {
 
     await LeitnerCardService.correctResponse(7, 'Lyon', 1, 5)
 
-    expect(leitnerAttemptService.recordAttempt).toHaveBeenCalledWith(expect.objectContaining({ isCorrect: false, isReliable: true }))
+    expect(leitnerAttemptService.recordAttempt).toHaveBeenCalledWith(expect.objectContaining({ isCorrect: false, isReliable: true }), expect.anything())
   })
 
   test('correctResponse - correction dégradée avec runId - journalisée comme non fiable', async () => {
@@ -599,7 +601,7 @@ describe('LeitnerCardService.correctResponse - parcours adaptatif', () => {
 
     const result = await LeitnerCardService.correctResponse(7, 'Paris', 1, 5)
 
-    expect(leitnerAttemptService.recordAttempt).toHaveBeenCalledWith(expect.objectContaining({ isCorrect: true, isReliable: false }))
+    expect(leitnerAttemptService.recordAttempt).toHaveBeenCalledWith(expect.objectContaining({ isCorrect: true, isReliable: false }), expect.anything())
     expect(result.degraded).toBe(true)
   })
 
@@ -615,16 +617,34 @@ describe('LeitnerCardService.correctResponse - parcours adaptatif', () => {
     expect(leitnerAttemptService.recordAttempt).not.toHaveBeenCalled()
   })
 
-  test('correctResponse - échec du journal - la correction et la progression Leitner sont conservées, l\'erreur est journalisée', async () => {
+  test('correctResponse - avec runId - la carte et la tentative sont écrites dans la MÊME transaction', async () => {
+    const card = makeCard()
+    LeitnerCard.findByPk.mockResolvedValue(card)
+
+    await LeitnerCardService.correctResponse(7, 'Paris', 1, 5)
+
+    expect(instance.transaction).toHaveBeenCalledTimes(1)
+    expect(card.update).toHaveBeenCalledWith(expect.objectContaining({ review_count: expect.any(Number) }), { transaction: { id: 'tx' } })
+    expect(leitnerAttemptService.recordAttempt).toHaveBeenCalledWith(expect.anything(), { transaction: { id: 'tx' } })
+  })
+
+  test('correctResponse - échec du journal - l’erreur remonte (la transaction annule la carte), plus de succès silencieux', async () => {
     const card = makeCard()
     LeitnerCard.findByPk.mockResolvedValue(card)
     leitnerAttemptService.recordAttempt.mockRejectedValue(new Error('base indisponible'))
 
-    const result = await LeitnerCardService.correctResponse(7, 'Paris', 1, 5)
+    await expect(LeitnerCardService.correctResponse(7, 'Paris', 1, 5)).rejects.toThrow('base indisponible')
+  })
 
-    expect(result.success).toBe(true)
-    expect(card.update).toHaveBeenCalled()
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('carte 7 du parcours 5'))
+  test('correctResponse - sans runId - aucune transaction (mode libre inchangé)', async () => {
+    const card = makeCard()
+    LeitnerCard.findByPk.mockResolvedValue(card)
+
+    await LeitnerCardService.correctResponse(7, 'Paris', 1)
+
+    expect(instance.transaction).not.toHaveBeenCalled()
+    expect(card.update).toHaveBeenCalledWith(expect.any(Object))
+    expect(card.update.mock.calls[0]).toHaveLength(1)
   })
 
   test('correctResponse - carte sans réponse correcte définie avec runId - rien n\'est journalisé', async () => {

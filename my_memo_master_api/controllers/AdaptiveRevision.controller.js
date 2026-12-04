@@ -55,6 +55,14 @@ exports.stepEvent = async (req, res) => {
   }
 }
 
+exports.heartbeat = async (req, res) => {
+  try {
+    res.status(200).json(await adaptiveRevisionService.heartbeat(req.params.runId, req.user.id))
+  } catch (error) {
+    sendError(res, error, 'Erreur lors du signal de présence du parcours.')
+  }
+}
+
 exports.pause = async (req, res) => {
   try {
     res.status(200).json(await adaptiveRevisionService.pauseRun(req.params.runId, req.user.id, req.body.expectedVersion))

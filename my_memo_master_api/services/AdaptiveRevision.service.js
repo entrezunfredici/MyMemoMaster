@@ -21,6 +21,11 @@ const { ACTIVITY } = policy
 const { RUN_STATUS, RUN_EVENT, STEP_STATUS, STEP_EVENT } = machine
 
 const MIN_ALLOCATED_SECONDS = 60
+// Inactivité au-delà de laquelle un parcours actif est mis en pause automatiquement (surchargeable pour les tests).
+const IDLE_PAUSE_SECONDS = (() => {
+  const n = parseInt(process.env.ADAPTIVE_IDLE_PAUSE_SECONDS, 10)
+  return Number.isNaN(n) || n < 1 ? 600 : n
+})()
 const MAX_ALLOCATED_SECONDS = 4 * 3600
 const PRACTICE_ACTIVITIES = [ACTIVITY.LEITNER, ACTIVITY.EXERCISE]
 const CONSULTATION_ACTIVITIES = [ACTIVITY.MINDMAP, ACTIVITY.REMEDIATION]
@@ -78,6 +83,7 @@ class AdaptiveRevisionService {
       allocatedSeconds: allocated,
       activeElapsedSeconds: 0,
       activeSince: this._now(),
+      lastActivityAt: this._now(),
       startedAt: this._now(),
       policyVersion: policy.DEFAULT_CONFIG.policyVersion,
       initialMetrics,
@@ -113,11 +119,37 @@ class AdaptiveRevisionService {
    */
   async listOpenRuns(userId) {
     const runs = await AdaptiveRevisionRun.findAll({
-      attributes: ['id', 'revisionSessionId', 'status'],
       where: { userId, status: [RUN_STATUS.ACTIVE, RUN_STATUS.PAUSED] },
       order: [['id', 'DESC']]
     })
-    return runs.map((run) => ({ runId: run.id, revisionSessionId: run.revisionSessionId, status: run.status }))
+    // Un parcours quitté sans pause est mis en pause ici : la liste ne présente jamais comme « en cours » un parcours
+    // que l'étudiant a abandonné il y a longtemps.
+    const fresh = []
+    for (const run of runs) fresh.push(await this._pauseIfIdle(run))
+    return fresh.map((run) => ({
+      runId: run.id,
+      revisionSessionId: run.revisionSessionId,
+      status: run.status,
+      remainingSeconds: this._remainingSeconds(run, this._now())
+    }))
+  }
+
+  /**
+   * Signe de vie d'un écran de parcours ouvert : repousse l'échéance d'inactivité sans modifier la version (une
+   * action concurrente de l'étudiant ne doit jamais échouer à cause d'un battement). Sans effet sur un parcours en
+   * pause ou terminé ; un parcours déjà mis en pause pour inactivité est renvoyé tel quel pour que l'écran le sache.
+   *
+   * @param {number} runId - Parcours
+   * @param {number} userId - Propriétaire
+   * @returns {Promise<object>} Vue du parcours
+   * @throws {Error} statusCode 404
+   */
+  async heartbeat(runId, userId) {
+    const run = await this._loadRun(runId, userId)
+    if (run.status === RUN_STATUS.ACTIVE) {
+      await AdaptiveRevisionRun.update({ lastActivityAt: this._now() }, { where: { id: run.id, status: RUN_STATUS.ACTIVE } })
+    }
+    return await this._toView(run)
   }
 
   /**
@@ -434,7 +466,7 @@ class AdaptiveRevisionService {
   // Mise à jour conditionnelle : une requête concurrente a déjà modifié le parcours si 0 ligne est touchée.
   async _bumpRun(run, changes, transaction) {
     const [affected] = await AdaptiveRevisionRun.update(
-      { ...changes, version: run.version + 1 },
+      { lastActivityAt: this._now(), ...changes, version: run.version + 1 },
       { where: { id: run.id, version: run.version }, transaction }
     )
     if (affected === 0) throw await this._conflict(run)
@@ -674,7 +706,40 @@ class AdaptiveRevisionService {
   async _loadRun(runId, userId) {
     const run = await AdaptiveRevisionRun.findOne({ where: { id: runId, userId } })
     if (!run) throw httpError(404, 'Parcours de révision introuvable.')
-    return run
+    return await this._pauseIfIdle(run)
+  }
+
+  // Met en pause un parcours actif sans signe de vie depuis plus de IDLE_PAUSE_SECONDS. Le temps actif est compté
+  // jusqu'au dernier signe de vie (pas jusqu'à maintenant) : l'absence ne consomme pas le créneau de l'étudiant. La
+  // reprise passe par le chemin normal (« Reprendre »), qui reprend l'activité proposée là où elle en était.
+  async _pauseIfIdle(run) {
+    if (run.status !== RUN_STATUS.ACTIVE || !run.activeSince) return run
+    const lastSeen = new Date(run.lastActivityAt || run.activeSince)
+    if ((new Date(this._now()) - lastSeen) / 1000 <= IDLE_PAUSE_SECONDS) return run
+
+    const elapsed = Math.max(0, Math.floor((lastSeen - new Date(run.activeSince)) / 1000))
+    const current = run.currentStepId ? await AdaptiveRevisionStep.findByPk(run.currentStepId) : null
+    try {
+      await instance.transaction(async (transaction) => {
+        if (current && current.status === STEP_STATUS.IN_PROGRESS) {
+          await current.update({ status: STEP_STATUS.INTERRUPTED, endedAt: lastSeen }, { transaction })
+        }
+        await this._bumpRun(
+          run,
+          {
+            status: RUN_STATUS.PAUSED,
+            activeElapsedSeconds: run.activeElapsedSeconds + elapsed,
+            activeSince: null,
+            lastActivityAt: lastSeen
+          },
+          transaction
+        )
+      })
+    } catch (error) {
+      // Une requête concurrente a déjà mis le parcours à jour (peut-être la même pause) : on relit son état.
+      if (error.statusCode !== 409) throw error
+    }
+    return (await AdaptiveRevisionRun.findByPk(run.id)) || run
   }
 
   async _loadSteps(runId) {

@@ -29,7 +29,14 @@ const RECAP_ITEMS = [
 const recapItems = computed(() =>
   RECAP_ITEMS.map((item) => ({ ...item, done: tourStore.links[item.key] !== null }))
 )
-const canLaunchSession = computed(() => tourStore.links.leitnerSystemId !== null)
+// Le parcours de révision adaptative démarre depuis la séance planifiée à l'étape 4 ; sans elle (étape passée),
+// on retombe sur la session Leitner directe.
+const canLaunchSession = computed(
+  () => tourStore.links.revisionSessionId !== null || tourStore.links.leitnerSystemId !== null
+)
+const launchLabel = computed(() =>
+  tourStore.links.revisionSessionId !== null ? 'Commencer mes révisions' : 'Lancer ma première session'
+)
 
 const nextLabel = computed(() =>
   tourStore.isLastStep ? 'Terminer le parcours 🎉' : 'Étape suivante →'
@@ -46,9 +53,13 @@ const handleNext = () => {
 }
 
 const launchFirstSession = () => {
-  const systemId = tourStore.links.leitnerSystemId
+  const { revisionSessionId, leitnerSystemId } = tourStore.links
   tourStore.dismissCompletion()
-  router.push({ name: 'flashcardssession', params: { systemId } })
+  if (revisionSessionId !== null) {
+    router.push({ name: 'guided-revision-start', params: { sessionId: String(revisionSessionId) } })
+  } else {
+    router.push({ name: 'flashcardssession', params: { systemId: leitnerSystemId } })
+  }
 }
 
 const closeRecap = () => {
@@ -84,7 +95,7 @@ const handleQuit = () =>
         class="tour-banner__btn tour-banner__btn--primary"
         @click="launchFirstSession"
       >
-        Lancer ma première session
+        {{ launchLabel }}
       </button>
       <button type="button" class="tour-banner__btn tour-banner__btn--secondary" @click="closeRecap">
         Retour à l'accueil

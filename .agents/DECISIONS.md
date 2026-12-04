@@ -5877,3 +5877,31 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : `MindmapsEditorView` rappelle `syncCardMasteries` toutes les 30 s tant que l'onglet est visible, et dès qu'il redevient visible. Un appel en cours bloque le suivant ; une erreur est absorbée (couleurs précédentes conservées). `syncCardMasteries` ne vide plus la légende au début, seulement à la fin (pas de clignotement) ; elle ne touche pas à `isDirty`.
 **Alternative écartée** : WebSocket / SSE (aucune infrastructure temps réel dans le projet, coût disproportionné pour une couleur).
 **Conséquences** : latence maximale de 30 s ; coût = 1 requête `leitnersystems/` + 1 par système lié toutes les 30 s par carte ouverte (aucune requête onglet caché). Un nœud supprimé côté cartes garde sa dernière couleur.
+
+## [2026-12-04] Raccourci de menu vers la révision adaptative : visible seulement s'il y a quelque chose à réviser
+
+**Contexte** : lancer une révision adaptative exigeait de passer par la to-do ou le calendrier. L'utilisateur veut un bouton dans le menu du bas, et que la fin du parcours guidé mène à ce parcours plutôt qu'à la session Leitner brute.
+**Décision** : `RevisionLaunchButton` lit `todaySessions` (store existant) et `openRuns` ; il s'affiche seulement si l'un des deux est non vide, et réutilise `useStartGuidedRevision` (même logique que la to-do). Plusieurs séances le même jour → renvoi vers `/todo` pour choisir. Fin du parcours guidé : redirection vers `guided-revision-start` de `links.revisionSessionId`, repli Leitner si l'étape de planification n'a pas été faite.
+**Alternative écartée** : bouton toujours visible (inactif la plupart du temps, brouille le menu) ; créer une séance à la volée sans séance planifiée (le moteur exige `revisionSessionId`).
+**Conséquences** : deux requêtes de plus au montage de la mise en page (séances du jour, parcours ouverts). Aucun changement d'API.
+
+## [2026-12-04] Accueil d'un parcours en pause : écran de reprise, corrigé côté front
+
+**Contexte** : l'E2E contre le vrai serveur a montré qu'un parcours en pause renvoie `nextActivity: null` (contrat voulu : aucune activité hors parcours actif) et que le front en déduisait « plus rien à proposer » → bilan, sans bouton Reprendre.
+**Décision** : le front traite « en pause et sans activité » comme un état à part (écran de reprise) ; le contrat de l'API ne change pas.
+**Alternative écartée** : faire renvoyer l'activité courante par le serveur pendant la pause (casserait l'invariant testé « rien d'offert hors parcours actif »).
+**Conséquences** : la reprise se fait depuis l'accueil comme depuis le bandeau ; l'audit RGAA simulé doit refléter la vraie réponse (nextActivity null) pour la pause.
+
+## [2026-12-04] Journal de tentatives : écriture atomique avec la carte (remplace le best-effort du 2026-12-03)
+
+**Contexte** : la tentative était journalisée après la mise à jour de la carte, hors transaction, en avalant l'erreur : une panne entre les deux avançait la carte sans tentative et sous-estimait le taux de rappel R qui pilote le moteur.
+**Décision** : dans un parcours adaptatif, `card.update` et `recordAttempt` partagent une transaction Sequelize ; l'échec du journal annule la carte et remonte l'erreur. Le mode libre garde son chemin sans transaction.
+**Alternative écartée** : conserver le best-effort (priorité à la progression de l'étudiant) ; file de rejeu asynchrone du journal (complexité disproportionnée pour V1).
+**Conséquences** : en cas de panne, l'étudiant voit une erreur et renvoie sa réponse, mais ne perd plus ni progression ni cohérence. Un appel de correction Mistral est consommé pour rien dans ce cas.
+
+## [2026-12-04] Parcours quitté sans pause : pause automatique côté serveur (inactivité 10 min) + pause à la fermeture de la page
+
+**Contexte** : un parcours dont l'onglet était fermé restait « actif » et son temps continuait de s'écouler ; la pause n'existait qu'en explicite (décision du 2026-12-03). L'utilisateur veut qu'un étudiant qui quitte en plein parcours puisse le reprendre là où il en était, avec un bouton sur l'accueil, la séance étant replanifiée.
+**Décision** : (1) le serveur met en pause tout parcours actif sans signe de vie depuis 10 min, évalué paresseusement à chaque lecture/écriture (aucune tâche planifiée), en comptant le temps jusqu'au dernier signe de vie ; les écrans ouverts et visibles envoient un battement toutes les 2 min ; (2) en complément, la fermeture de la page envoie une pause `keepalive`. La séance restant « non faite », le planificateur la replanifie comme avant. Cette règle remplace « la pause est explicite, pas automatique à la fermeture d'onglet ».
+**Alternative écartée** : pause à la fermeture seule (non fiable : plantage, verrouillage du téléphone) ; tâche planifiée qui balaie les parcours (inutile : l'état n'est observé que par les lectures) ; compter l'absence dans le temps de séance (pénaliserait l'étudiant).
+**Conséquences** : un battement ne change pas la version (aucun conflit avec une action de l'étudiant) ; une pause automatique incrémente la version, un écran à version périmée reçoit un 409 avec l'état courant et se resynchronise ; un rechargement de page vaut fermeture et met aussi en pause.

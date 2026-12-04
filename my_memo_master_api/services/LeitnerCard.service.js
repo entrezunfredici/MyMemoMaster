@@ -6,11 +6,11 @@ const {
   Question,
   Response,
   LeitnerSystem,
-  LeitnerSystemsUsers
+  LeitnerSystemsUsers,
+  instance
 } = require('../models')
 const mistralGradingService = require('./MistralGrading.service')
 const leitnerAttemptService = require('./LeitnerAttempt.service')
-const logger = require('../helpers/logger')
 const rightsCache = require('../helpers/leitnerRightsCache')
 
 class LeitnerCardService {
@@ -196,7 +196,7 @@ class LeitnerCardService {
     const now = dayjs()
     const nextReviewAt = nextBox ? now.add(nextBox.intervall, 'second').toDate() : null
 
-    await card.update({
+    const cardUpdate = {
       idBox: nextBox ? nextBox.idBox : card.idBox,
       fifo: newLevel < 5,
       dateTimeFifo: nextReviewAt,
@@ -205,24 +205,30 @@ class LeitnerCardService {
       review_count: card.review_count + 1,
       correct_count: isCorrect ? card.correct_count + 1 : card.correct_count,
       incorrect_count: isCorrect ? card.incorrect_count : card.incorrect_count + 1
-    })
+    }
 
     if (runId) {
-      // CHOIX: journalisation best-effort après la mise à jour de la carte, hors transaction
-      // RAISON: la progression Leitner de l'étudiant ne doit jamais être perdue ni bloquée par le journal ; une
-      // tentative manquante sous-estime au pire légèrement le taux de rappel (voir DECISIONS.md 2026-12-03).
-      try {
-        await leitnerAttemptService.recordAttempt({
-          userId,
-          idCard: card.idCard,
-          idSystem: systemId,
-          runId,
-          isCorrect: Boolean(isCorrect),
-          isReliable: leitnerAttemptService.isReliableResult(gradeResult)
-        })
-      } catch (error) {
-        logger.error(`Journal de tentatives : échec pour la carte ${card.idCard} du parcours ${runId} : ${error?.message || error}`)
-      }
+      // CHOIX: dans un parcours adaptatif, la mise à jour de la carte et la tentative journalisée sont écrites dans
+      // UNE transaction : les deux ou aucune (DECISIONS.md 2026-12-04, qui remplace le best-effort du 2026-12-03).
+      // RAISON: une panne entre les deux écritures laissait une carte avancée sans tentative et sous-estimait le taux
+      // de rappel R, donc la décision du moteur. Une erreur remonte désormais : la carte n'a pas bougé, l'étudiant
+      // peut renvoyer sa réponse. Le mode libre (sans runId) n'a pas de journal et reste hors transaction.
+      await instance.transaction(async (transaction) => {
+        await card.update(cardUpdate, { transaction })
+        await leitnerAttemptService.recordAttempt(
+          {
+            userId,
+            idCard: card.idCard,
+            idSystem: systemId,
+            runId,
+            isCorrect: Boolean(isCorrect),
+            isReliable: leitnerAttemptService.isReliableResult(gradeResult)
+          },
+          { transaction }
+        )
+      })
+    } else {
+      await card.update(cardUpdate)
     }
 
     return {

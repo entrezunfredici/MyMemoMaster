@@ -416,6 +416,20 @@
   cursor: not-allowed;
 }
 
+/* Boutons d'action de la fenêtre de séance : même largeur, écart égal à la marge latérale du panneau (18 px).
+   Un seul bouton (pas de système lié) occupe toute la largeur. */
+.calendar-page .detail-modal__actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.calendar-page .detail-modal__actions .btn-submit {
+  width: 100%;
+}
+
 .calendar-page .detail-modal--scroll {
   max-height: calc(100vh - 32px);
   overflow-y: auto;

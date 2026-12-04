@@ -23,6 +23,7 @@
         </template>
       </Grid>
     </section>
+    <GuidedRevisionResumeCard class="home__resume" />
     <section class="home__alerts">
       <KpiAlertWidgetComponent />
     </section>
@@ -38,6 +39,7 @@
 import { useRouter } from 'vue-router'
 import Button from '@/components/ButtonComponent.vue'
 import Grid from '@/components/GridComponent.vue'
+import GuidedRevisionResumeCard from '@/components/GuidedRevisionResumeCard.vue'
 import KpiAlertWidgetComponent from '@/components/KpiAlertWidgetComponent.vue'
 import ProfileBadgesSummary from '@/components/badges/ProfileBadgesSummary.vue'
 import DailyGoalRing from '@/components/badges/DailyGoalRing.vue'

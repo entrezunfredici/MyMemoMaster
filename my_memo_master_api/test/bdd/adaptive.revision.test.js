@@ -747,4 +747,90 @@ describe('Parcours de révision adaptative (base réelle)', () => {
       expect((await kpiService.getMyKpis(userA.userId)).revision.totalMinutes).toBe(2)
     })
   })
+
+  describe('pause automatique pour inactivité', () => {
+    const IDLE = 600 // ADAPTIVE_IDLE_PAUSE_SECONDS par défaut : 10 minutes
+
+    it('getRun - inactivité dépassée - parcours mis en pause, temps compté jusqu’au dernier signe de vie seulement', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      clock.mockReturnValue(at(120))
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
+
+      clock.mockReturnValue(at(120 + IDLE + 5000)) // l'étudiant a fermé l'onglet : des heures plus tard
+      const view = await service.getRun(started.runId, userA.userId)
+
+      expect(view.status).toBe('paused')
+      expect(view.nextActivity).toBeNull()
+      // 120 s de travail avant le dernier signe de vie : l'absence ne consomme pas le créneau
+      expect(view.remainingSeconds).toBe(1800 - 120)
+      const [step] = await stepsOf(started.runId)
+      expect(step.status).toBe('interrupted')
+    })
+
+    it('getRun - activité récente - reste actif', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      clock.mockReturnValue(at(IDLE - 1))
+      expect((await service.getRun(started.runId, userA.userId)).status).toBe('active')
+    })
+
+    it('heartbeat - repousse l’échéance sans changer la version', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      clock.mockReturnValue(at(IDLE - 60))
+      const beat = await service.heartbeat(started.runId, userA.userId)
+      expect(beat.version).toBe(started.version)
+
+      clock.mockReturnValue(at(IDLE - 60 + IDLE - 1)) // plus de 10 min après le départ, mais < 10 min après le battement
+      expect((await service.getRun(started.runId, userA.userId)).status).toBe('active')
+      clock.mockReturnValue(at(IDLE - 60 + IDLE + 1))
+      expect((await service.getRun(started.runId, userA.userId)).status).toBe('paused')
+    })
+
+    it('heartbeat - parcours déjà mis en pause pour inactivité - renvoyé en pause, jamais réactivé', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      clock.mockReturnValue(at(IDLE * 3))
+      const beat = await service.heartbeat(started.runId, userA.userId)
+      expect(beat.status).toBe('paused')
+      expect((await service.getRun(started.runId, userA.userId)).status).toBe('paused')
+    })
+
+    it('heartbeat - parcours d’un autre utilisateur - 404', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      await expect(service.heartbeat(started.runId, userB.userId)).rejects.toMatchObject({ statusCode: 404 })
+    })
+
+    it('listOpenRuns - parcours abandonné sans pause - listé en pause', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      clock.mockReturnValue(at(IDLE * 2))
+      const [run] = await service.listOpenRuns(userA.userId)
+      expect(run).toMatchObject({ runId: started.runId, status: 'paused' })
+    })
+
+    it('resumeRun - après une pause automatique - reprend et propose de nouveau une activité', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      clock.mockReturnValue(at(IDLE * 2))
+      const paused = await service.getRun(started.runId, userA.userId)
+      expect(paused.status).toBe('paused')
+
+      const resumed = await service.resumeRun(started.runId, userA.userId, paused.version)
+      expect(resumed.status).toBe('active')
+      expect(resumed.nextActivity).not.toBeNull()
+      expect(resumed.remainingSeconds).toBe(1800) // le temps d'absence n'a pas été décompté
+    })
+
+    it('version périmée envoyée après une pause automatique - 409 avec l’état courant (l’écran se resynchronise)', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      clock.mockReturnValue(at(IDLE * 2))
+      await expect(
+        service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start', expectedVersion: started.version })
+      ).rejects.toMatchObject({ statusCode: 409 })
+    })
+  })
 })

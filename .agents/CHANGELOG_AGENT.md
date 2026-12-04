@@ -14348,3 +14348,72 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Hypothèses** : sondage de 30 s jugé suffisant pour « en direct ».
 
 **Dette** : pas d'audit navigateur ; coût réseau périodique par carte ouverte (voir DECISIONS).
+
+
+## [2026-12-04] [ADD] ARE — Bouton « Commencer ma révision » dans le menu + fin du parcours guidé vers la révision adaptative
+
+**Front (`my_memo_master_front`)**
+- `components/RevisionLaunchButton.vue` (nouveau, monté dans la nav desktop de `App.vue`) : bouton icône « Commencer / Reprendre ma révision ». Visible seulement s'il existe un parcours ouvert ou une séance du jour non faite avec système/série. Parcours ouvert → le rouvre ; une seule séance → écran de préparation ; plusieurs → `/todo`.
+- `components/GuidedTourBannerComponent.vue` : récapitulatif de fin, bouton « Commencer mes révisions » → `guided-revision-start` de la séance planifiée à l'étape 4 ; sans elle, repli sur « Lancer ma première session » (session Leitner, comportement antérieur).
+- Tests : `RevisionLaunchButton.test.js` (5), `GuidedTourBannerRecap.test.js` (2). `App.test.js`, `GuidedTourBannerQuit.test.js`, a11y inchangés et verts.
+
+**Hypothèses** : « révision à faire » = séance planifiée aujourd'hui (les séances en retard ne déclenchent pas le bouton) ; la séance du parcours guidé est celle créée à l'étape 4.
+
+**Dette** : pas de bouton dans la barre mobile (`MobileNavComponent.vue`) ; pas d'audit navigateur ; bouton non rafraîchi après création d'une séance sans rechargement de la mise en page.
+
+
+## [2026-12-04] [ADD] C-07.09 (partiel) — Scénario E2E de la révision adaptative + correction de l'écran d'un parcours en pause
+
+**Front (`my_memo_master_front`)**
+- `e2e/guided-revision.spec.js` (nouveau, config `playwright.e2e.config.js`) : 4 scénarios contre la vraie stack — nominal (menu → préparation → cartes → bilan → séance `isDone`), pause + rechargement + reprise sans doublon de parcours, isolation entre utilisateurs (lecture, pause, abandon, démarrage sur la séance d'autrui), mode libre inchangé. Les données sont montées par l'API (système à 5 boîtes, 3 cartes, séance du jour) et la journée de l'étudiant de test est isolée avant chaque scénario.
+- **Défaut trouvé par l'E2E** : `pages/GuidedRevisionPage.vue` affichait le **bilan** pour un parcours en pause (le serveur renvoie `nextActivity: null` hors parcours actif), rendant « Reprendre » inaccessible depuis l'accueil du parcours. Corrigé (`showSummary` n'inclut plus le cas pause) ; test `GuidedRevisionPage.test.js` (+1) avec la vraie réponse serveur. L'audit RGAA simulé masquait le défaut (sa maquette de pause gardait une activité).
+
+**Exécuté** : voir l'entrée « E2E complété » ci-dessous (6 scénarios verts). La stack locale tourne avec `RATE_LIMIT_DISABLED=false` (429 après quelques exécutions) et son front n'embarque pas la correction de la pause : il faut relancer avec `RATE_LIMIT_DISABLED=true` et reconstruire le front. Le `global-setup.js` échoue aussi sur le compte admin local (401), sans lien avec ce scénario.
+
+**Dette** : accessibilité (axe) du parcours réel et pilote restent à faire (C-07.09).
+
+
+## [2026-12-04] [FIX] ARE — Carte et tentative journalisée écrites dans une seule transaction (dette n°1)
+
+**Back (`my_memo_master_api`)**
+- `services/LeitnerCard.service.js#correctResponse` : avec `runId`, `card.update` et `recordAttempt` sont dans une même `instance.transaction` (les deux ou aucune). Une erreur du journal remonte (500 côté contrôleur) et la carte n'a pas bougé. Sans `runId` : aucune transaction, comportement du mode libre inchangé.
+- `services/LeitnerAttempt.service.js#recordAttempt(data, { transaction })` : transaction optionnelle ; appel sans option identique à avant.
+- Tests : `LeitnerCard.service.test.js` (transaction commune, erreur propagée, mode libre sans transaction), `leitner.attempt.test.js` (+2, base SQLite réelle : écriture réussie, et **annulation réelle** quand la base refuse la tentative). 233 tests verts sur les suites ARE/Leitner, ESLint propre.
+
+**Hypothèses** : une erreur du journal doit empêcher la réponse (l'étudiant renvoie la sienne) plutôt que d'être avalée.
+
+**Dette** : la correction (quota Mistral) est déjà consommée quand l'écriture échoue : le renvoi consomme un second appel.
+
+**Front** : `components/calendar/CalendarEventModalComponent.vue` + `calendar.css` : les deux boutons de la fenêtre de séance sont de même largeur, séparés par 18 px (marge latérale du panneau) ; un bouton seul occupe toute la largeur.
+
+
+## [2026-12-04] [ADD] ARE — Pause automatique d'un parcours quitté + « Reprendre ma révision » sur l'accueil (dette n°2)
+
+**Back (`my_memo_master_api`)**
+- Migration `20261204000001-add-lastactivity-adaptive-run.js` + `models/AdaptiveRevisionRun.model.js` : colonne `lastActivityAt` (nulle pour les anciens parcours : repli sur `activeSince`).
+- `services/AdaptiveRevision.service.js` : `_pauseIfIdle` (appelée par `_loadRun` et `listOpenRuns`) met en pause tout parcours actif sans signe de vie depuis 10 min (`ADAPTIVE_IDLE_PAUSE_SECONDS`, 600 par défaut) ; le temps est compté **jusqu'au dernier signe de vie**, l'étape en cours passe `interrupted`, la version est incrémentée (un client à version périmée reçoit un 409 avec l'état courant). `_bumpRun` met à jour `lastActivityAt` à chaque écriture. Nouveau `heartbeat(runId, userId)` (sans changement de version, sans effet sur un parcours en pause). `listOpenRuns` renvoie aussi `remainingSeconds`.
+- `POST /adaptive-revisions/:runId/heartbeat` (route, contrôleur, swagger).
+- Tests : `adaptive.revision.test.js` (+8 : pause comptée jusqu'au dernier signe, activité récente, battement, battement après pause auto, autre utilisateur, liste, reprise sans décompte de l'absence, 409), `adaptive.revision.api.test.js` (+1 route). 116 tests verts.
+
+**Front (`my_memo_master_front`)**
+- `composables/useGuidedPresence.js` (monté dans `App.vue`) : signe de vie toutes les 2 min tant qu'un écran du parcours est ouvert, visible et le parcours actif ; pause « keepalive » (`fetch`) sur `pagehide`.
+- `stores/guidedRevision.js#heartbeat`, `helpers/adaptiveRevisionApi.js#heartbeat`.
+- `components/GuidedRevisionResumeCard.vue` (accueil, `HomePage.vue`) : « Votre révision est en pause / Une révision est en cours » + « Reprendre ma révision ».
+- Tests : `useGuidedPresence.test.js` (6), `GuidedRevisionResumeCard.test.js` (4), `guidedRevision.store.test.js` (+3). Suites front voisines : 956 tests verts.
+
+**Hypothèses** : « quitter » = aucun signe de vie pendant 10 min, ou fermeture de la page ; la séance non terminée reste « non faite » et le planificateur la replanifie (comportement existant, inchangé) ; le parcours en pause se reprend depuis l'accueil, le bouton du menu ou la To-do.
+
+**Dette** : un **rechargement** de page envoie aussi la pause (indiscernable d'une fermeture) : le parcours reste repris en un clic depuis le bandeau ou l'accueil ; la pause à la fermeture n'utilise que l'en-tête `Authorization: Bearer` (modes de sécurité API exotiques non couverts : le délai serveur reste le filet) ; migration non jouée sur la stack docker locale ; E2E à compléter (pause auto, bloc d'accueil).
+
+
+## [2026-12-04] [ADD] C-07.09 (E2E) — Scénarios E2E complétés et exécutés : 6 sur 6 verts, 2 passes consécutives
+
+**Front (`my_memo_master_front`)**
+- `e2e/guided-revision.spec.js` : +2 scénarios (pause automatique d'un parcours quitté puis reprise depuis le bloc d'accueil, avec temps d'absence non décompté ; signe de vie envoyé par l'écran ouvert, bloc d'accueil absent sans parcours). Le parcours est « vieilli » par `UPDATE` SQL via `docker exec` (conteneur `E2E_DB_CONTAINER`, `mymemomaster-postgres-1` par défaut) : le délai de 10 min n'est pas rendu configurable pour le test, sinon le signe de vie du front (2 min) ne tiendrait plus.
+- Exécution contre la vraie stack docker (PostgreSQL, API et front reconstruits) : les 6 scénarios passent, deux fois de suite (rejouable). La migration `20261203000002` et `20261204000001` est appliquée sur PostgreSQL (colonne `lastActivityAt` vérifiée).
+
+**Corrigé au passage** : le bouton de confirmation s'appelle « Confirmer » (script), et le seeder E2E n'est pas nécessaire une fois les comptes créés (`SEED_E2E_USERS=true` exige `E2E_STUDENT_PASSWORD` et `E2E_TEACHER_PASSWORD`).
+
+**Prérequis réels pour rejouer** : API lancée avec `RATE_LIMIT_DISABLED=true` ; `global-setup.js` échoue (401 sur le compte admin local) : lancer le fichier avec une config sans `globalSetup`, ou renseigner `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD`.
+
+**Dette** : accessibilité (axe) du parcours réel et pilote restent à faire (C-07.09) ; le scénario de rechargement (pagehide) n'est pas couvert (Playwright ne le déclenche pas de façon fiable).

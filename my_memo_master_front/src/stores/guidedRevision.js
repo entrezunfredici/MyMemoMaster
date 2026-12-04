@@ -108,6 +108,20 @@ export const useGuidedRevisionStore = defineStore('guidedRevision', {
       return true
     },
 
+    /**
+     * Signe de vie : si le serveur a entre-temps mis le parcours en pause pour inactivité, la vue reçue le dit et
+     * l'écran se met à jour. Échec silencieux (réseau coupé : la pause automatique fera son travail côté serveur).
+     */
+    async heartbeat() {
+      if (!this.run || this.run.status !== 'active') return
+      try {
+        const resp = await adaptiveRevisionApi.heartbeat(this.run.runId)
+        if (resp?.status === 200 && resp.data?.status !== this.run.status) this.applyView(resp.data)
+      } catch {
+        // volontairement silencieux
+      }
+    },
+
     pause() {
       return this.transition(
         () => adaptiveRevisionApi.pause(this.run.runId, { expectedVersion: this.run.version }),

@@ -16,6 +16,8 @@ export const adaptiveRevisionApi = {
   summary: (runId) => api.get(`adaptive-revisions/${runId}/summary`),
   sendStepEvent: (runId, stepId, body) =>
     api.post(`adaptive-revisions/${runId}/steps/${stepId}/events`, body, { timeout: EVENT_TIMEOUT_MS }),
+  // Signe de vie d'un écran de parcours ouvert : repousse la pause automatique pour inactivité (sans changer la version).
+  heartbeat: (runId) => api.post(`adaptive-revisions/${runId}/heartbeat`, {}),
   pause: (runId, body = {}) => api.post(`adaptive-revisions/${runId}/pause`, body),
   resume: (runId, body = {}) => api.post(`adaptive-revisions/${runId}/resume`, body),
   finish: (runId, body = {}) => api.post(`adaptive-revisions/${runId}/finish`, body),

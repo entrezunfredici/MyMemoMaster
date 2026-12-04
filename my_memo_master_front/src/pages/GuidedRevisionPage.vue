@@ -78,7 +78,7 @@
         Temps restant : <span class="font-semibold text-dark" data-testid="guided-remaining">{{ formatRemaining(remaining) }}</span>
       </p>
 
-      <section aria-labelledby="guided-proposal-title" class="mb-6">
+      <section v-if="current" aria-labelledby="guided-proposal-title" class="mb-6">
         <h2 id="guided-proposal-title" class="text-xl font-semibold text-primary">{{ activityLabel(current.type) }}</h2>
         <p class="mt-2 text-dark" data-testid="guided-proposal-reason">{{ reasonMessage(current.reasonCode) }}</p>
         <p v-if="current.estimatedSeconds" class="mt-1 text-sm text-gray-500">
@@ -94,7 +94,7 @@
         <Button :callback="startActivity" :disabled="busy" data-testid="guided-start-activity">
           {{ isPaused ? 'Reprendre' : 'Commencer cette activité' }}
         </Button>
-        <button type="button" class="px-4 py-2 rounded-lg border-2 border-gray-500 text-dark font-semibold" :disabled="busy" data-testid="guided-hub-skip" @click="skip">
+        <button v-if="current" type="button" class="px-4 py-2 rounded-lg border-2 border-gray-500 text-dark font-semibold" :disabled="busy" data-testid="guided-hub-skip" @click="skip">
           Passer cette activité
         </button>
         <button v-if="!isPaused" type="button" class="px-4 py-2 rounded-lg border-2 border-gray-500 text-dark font-semibold" :disabled="busy" data-testid="guided-hub-pause" @click="pause">
@@ -146,7 +146,11 @@ const summary = computed(() => store.summary)
 const isPaused = computed(() => store.isPaused)
 const isTerminal = computed(() => store.isTerminal)
 // Le bilan s'affiche quand le parcours est fini, ou quand le serveur n'a plus rien d'autre à proposer
-const showSummary = computed(() => isTerminal.value || current.value?.type === GUIDED_ACTIVITY.SUMMARY || !current.value)
+// Un parcours EN PAUSE n'a aucune activité proposée (le serveur n'en expose qu'à un parcours actif) : ce n'est pas la
+// fin, on affiche l'écran de reprise et non le bilan (sinon « Reprendre » devient inaccessible depuis cet écran).
+const showSummary = computed(
+  () => isTerminal.value || current.value?.type === GUIDED_ACTIVITY.SUMMARY || (!current.value && !isPaused.value)
+)
 
 // Décompte local du temps restant, rafraîchi chaque seconde
 const now = ref(Date.now())

@@ -153,6 +153,31 @@ module.exports = (router) => {
 
   /**
    * @swagger
+   * /adaptive-revisions/{runId}/heartbeat:
+   *   post:
+   *     summary: Signe de vie d'un écran de parcours ouvert
+   *     description: |
+   *       Repousse la mise en pause automatique pour inactivité (10 minutes par défaut) sans modifier la version du
+   *       parcours. Renvoie la vue du parcours, mise en pause si l'inactivité était déjà dépassée.
+   *     tags: [AdaptiveRevisions]
+   *     parameters:
+   *       - in: path
+   *         name: runId
+   *         required: true
+   *         schema:
+   *           type: integer
+   *     responses:
+   *       200:
+   *         description: Vue du parcours
+   *       404:
+   *         description: Parcours introuvable ou d'un autre utilisateur
+   *       500:
+   *         description: Erreur serveur
+   */
+  router.post('/adaptive-revisions/:runId/heartbeat', authMiddleware, validators.byRun, validate, adaptiveRevision.heartbeat)
+
+  /**
+   * @swagger
    * /adaptive-revisions/{runId}/pause:
    *   post:
    *     summary: Mettre le parcours en pause (le temps actif est figé)

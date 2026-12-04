@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 
 const { api, notify } = vi.hoisted(() => ({
-  api: { start: vi.fn(), get: vi.fn(), listOpen: vi.fn(), pause: vi.fn(), resume: vi.fn(), finish: vi.fn(), abandon: vi.fn(), sendStepEvent: vi.fn(), summary: vi.fn() },
+  api: { start: vi.fn(), get: vi.fn(), heartbeat: vi.fn(), listOpen: vi.fn(), pause: vi.fn(), resume: vi.fn(), finish: vi.fn(), abandon: vi.fn(), sendStepEvent: vi.fn(), summary: vi.fn() },
   notify: vi.fn(),
 }))
 vi.mock('@/helpers/adaptiveRevisionApi', () => ({ adaptiveRevisionApi: api }))
@@ -128,6 +128,38 @@ describe('useGuidedRevisionStore', () => {
 
     it('remainingNow - aucun parcours - 0', () => {
       expect(useGuidedRevisionStore().remainingNow()).toBe(0)
+    })
+  })
+
+  describe('heartbeat (signe de vie)', () => {
+    it('le serveur a mis le parcours en pause pour inactivité - la vue locale suit', async () => {
+      const store = useGuidedRevisionStore()
+      store.applyView(view())
+      api.heartbeat.mockResolvedValue(ok(view({ status: 'paused', nextActivity: null, version: 4 })))
+      await store.heartbeat()
+      expect(api.heartbeat).toHaveBeenCalledWith(12)
+      expect(store.isPaused).toBe(true)
+    })
+
+    it('parcours toujours actif - la vue locale n’est pas remplacée (pas de recalcul du décompte)', async () => {
+      const store = useGuidedRevisionStore()
+      store.applyView(view())
+      const at = store.snapshotAt
+      api.heartbeat.mockResolvedValue(ok(view({ remainingSeconds: 590 })))
+      await store.heartbeat()
+      expect(store.snapshotAt).toBe(at)
+    })
+
+    it('parcours en pause ou absent - aucun appel ; erreur réseau - silencieuse', async () => {
+      const store = useGuidedRevisionStore()
+      await store.heartbeat()
+      store.applyView(view({ status: 'paused' }))
+      await store.heartbeat()
+      expect(api.heartbeat).not.toHaveBeenCalled()
+      store.applyView(view())
+      api.heartbeat.mockRejectedValue(new Error('réseau'))
+      await expect(store.heartbeat()).resolves.toBeUndefined()
+      expect(notify).not.toHaveBeenCalled()
     })
   })
 

@@ -121,6 +121,18 @@ describe('GuidedRevisionPage', () => {
       expect(notify).toHaveBeenCalledWith('Transition impossible.', 'error')
     })
 
+    it('parcours en pause SANS activité proposée (réponse réelle du serveur) - écran de reprise, pas le bilan', async () => {
+      // Le serveur n'expose aucune activité hors d'un parcours actif : nextActivity vaut null quand le parcours est en pause.
+      const wrapper = await mountPage(view({ status: 'paused', nextActivity: null }))
+      expect(wrapper.find('[data-testid="guided-summary"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="guided-paused"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="guided-hub-skip"]').exists()).toBe(false)
+      api.resume.mockResolvedValue(ok(view({ version: 4 })))
+      await click(wrapper, 'guided-start-activity')
+      expect(api.resume).toHaveBeenCalledWith(12, { expectedVersion: 3 })
+      expect(push).toHaveBeenCalled()
+    })
+
     it('Mettre en pause - suspend le parcours et propose ensuite de le reprendre', async () => {
       const wrapper = await mountPage()
       api.pause.mockResolvedValue(ok(view({ status: 'paused', version: 4 })))

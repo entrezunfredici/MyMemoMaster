@@ -52,10 +52,11 @@ class LeitnerAttemptService {
    * Journalise une réponse corrigée d'une carte, dans le cadre d'un parcours adaptatif.
    *
    * @param {object} data - { userId, idCard, idSystem, runId, isCorrect, isReliable }
+   * @param {{ transaction?: object }} [options] - Transaction Sequelize dans laquelle écrire (avec la mise à jour de la carte)
    * @returns {Promise<LeitnerAttempt>} La ligne créée
    * @throws {TypeError} Si un champ obligatoire est absent (le journal est réservé aux parcours adaptatifs)
    */
-  async recordAttempt(data) {
+  async recordAttempt(data, { transaction } = {}) {
     const { userId, idCard, idSystem, runId, isCorrect, isReliable } = data || {}
     if (!userId || !idCard || !idSystem || !runId) {
       throw new TypeError('Utilisateur, carte, système et parcours sont obligatoires pour journaliser une réponse')
@@ -63,7 +64,8 @@ class LeitnerAttemptService {
     if (typeof isCorrect !== 'boolean' || typeof isReliable !== 'boolean') {
       throw new TypeError('Les indicateurs de réussite et de fiabilité doivent être des booléens')
     }
-    return await LeitnerAttempt.create({ userId, idCard, idSystem, runId, isCorrect, isReliable })
+    const row = { userId, idCard, idSystem, runId, isCorrect, isReliable }
+    return await (transaction ? LeitnerAttempt.create(row, { transaction }) : LeitnerAttempt.create(row))
   }
 
   /**

@@ -32,23 +32,25 @@
           </p>
           <p v-else class="detail-modal__info">Aucun système de Leitner lié.</p>
           <!-- Parcours de révision adaptative : le serveur choisit les activités. Les outils restent accessibles directement. -->
-          <button
-            v-if="canGuide(event.session)"
-            type="button"
-            class="btn-submit"
-            data-testid="guided-start"
-            @click="launch(event.session)"
-          >
-            {{ label(event.session) }}
-          </button>
-          <button
-            v-if="event.session.leitnerSystem"
-            type="button"
-            class="btn-submit"
-            @click="launchSession(event.session.leitnerSystem.idSystem)"
-          >
-            Lancer la session
-          </button>
+          <div class="detail-modal__actions">
+            <button
+              v-if="canGuide(event.session)"
+              type="button"
+              class="btn-submit"
+              data-testid="guided-start"
+              @click="launch(event.session)"
+            >
+              {{ label(event.session) }}
+            </button>
+            <button
+              v-if="event.session.leitnerSystem"
+              type="button"
+              class="btn-submit"
+              @click="launchSession(event.session.leitnerSystem.idSystem)"
+            >
+              Lancer la session
+            </button>
+          </div>
         </div>
 
         <!-- Rappels (échéance et séance de révision uniquement) -->
