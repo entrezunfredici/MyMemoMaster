@@ -148,6 +148,7 @@ function goTo(path) {
   color: var(--indigo-700);
 }
 
+.home__resume,
 .home__badges,
 .home__alerts {
   max-width: 960px;
