@@ -5905,3 +5905,10 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : (1) le serveur met en pause tout parcours actif sans signe de vie depuis 10 min, évalué paresseusement à chaque lecture/écriture (aucune tâche planifiée), en comptant le temps jusqu'au dernier signe de vie ; les écrans ouverts et visibles envoient un battement toutes les 2 min ; (2) en complément, la fermeture de la page envoie une pause `keepalive`. La séance restant « non faite », le planificateur la replanifie comme avant. Cette règle remplace « la pause est explicite, pas automatique à la fermeture d'onglet ».
 **Alternative écartée** : pause à la fermeture seule (non fiable : plantage, verrouillage du téléphone) ; tâche planifiée qui balaie les parcours (inutile : l'état n'est observé que par les lectures) ; compter l'absence dans le temps de séance (pénaliserait l'étudiant).
 **Conséquences** : un battement ne change pas la version (aucun conflit avec une action de l'étudiant) ; une pause automatique incrémente la version, un écran à version périmée reçoit un 409 avec l'état courant et se resynchronise ; un rechargement de page vaut fermeture et met aussi en pause.
+
+## [2026-12-05] Identifiants de la CI : générés à chaque exécution, pas stockés (ni dans git, ni en secrets GitHub)
+
+**Contexte** : `.env.ci` (suivi par git) contenait des mots de passe en clair pour la pile jetable de la CI. L'utilisateur exige qu'aucun mot de passe ne figure dans le code.
+**Décision** : `.env.ci` ne garde que des clés vides pour les secrets ; `scripts/ci-credentials.sh` en tire de nouveaux, aléatoires, au début de chaque job (masqués dans les journaux). Les tests E2E et k6 les lisent via l'environnement (`.env.ci` est sourcé par la CI).
+**Alternative écartée** : des secrets GitHub (`CI_*_PASSWORD`) : une valeur stockée et à faire tourner, alors que la pile est détruite avec le runner ; une valeur aléatoire par exécution est plus sûre et sans maintenance.
+**Conséquences** : lancer `docker compose --env-file .env.ci` directement échoue (valeurs vides) tant que le script n'a pas été passé sur une copie ; les tests E2E locaux lisent le `.env` racine.

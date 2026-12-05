@@ -322,6 +322,10 @@ jobs:
       - name: Create external Traefik network
         run: docker network create traefik_proxy || true
 
+      # Les secrets de .env.ci sont vides dans le dépôt : on les génère (aléatoires, jetables) avant de démarrer la pile.
+      - name: Generate throwaway CI credentials
+        run: bash scripts/ci-credentials.sh .env.ci
+
       # .env.ci ne contient aucune valeur réelle — stack jetable, détruite avec
       # le runner. SEED_E2E_USERS=true y déclenche les comptes de test, et
       # RATE_LIMIT_DISABLED=true évite que k6 ne mesure le rate limiter.

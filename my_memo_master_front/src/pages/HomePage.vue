@@ -10,6 +10,7 @@
           </span>
         </span>
       </button>
+      <RevisionLaunchButton class="home__revision" />
       <button type="button" class="home__replay-btn" @click="replayInterfaceTour">
         🔍 Revoir la visite de l'interface
       </button>
@@ -39,6 +40,7 @@
 import { useRouter } from 'vue-router'
 import Button from '@/components/ButtonComponent.vue'
 import Grid from '@/components/GridComponent.vue'
+import RevisionLaunchButton from '@/components/RevisionLaunchButton.vue'
 import GuidedRevisionResumeCard from '@/components/GuidedRevisionResumeCard.vue'
 import KpiAlertWidgetComponent from '@/components/KpiAlertWidgetComponent.vue'
 import ProfileBadgesSummary from '@/components/badges/ProfileBadgesSummary.vue'
@@ -125,6 +127,10 @@ function goTo(path) {
 .home__tour-subtitle {
   font-size: 14px;
   color: var(--gray-500);
+}
+
+.home__revision {
+  margin-top: 12px;
 }
 
 .home__replay-btn {

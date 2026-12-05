@@ -16,23 +16,12 @@
  * Idempotent : rejouable sans accumuler de groupes ni échouer sur un doublon.
  */
 
+import { accounts } from './env.js'
+
 const BASE = process.env.E2E_BASE_URL || 'http://localhost'
 const API = `${BASE}/api/v1`
 
 const GROUP_CODE = 'E2E-QA-GROUP'
-
-const ADMIN = {
-  email: process.env.ADMIN_SEED_EMAIL || 'support@my-memo-master.com',
-  password: process.env.ADMIN_SEED_PASSWORD || 'Admin1234!',
-}
-const STUDENT = {
-  email: process.env.E2E_STUDENT_EMAIL || 'e2e-student@mymemomaster.local',
-  password: process.env.E2E_STUDENT_PASSWORD || 'E2eStudent1234!',
-}
-const TEACHER = {
-  email: process.env.E2E_TEACHER_EMAIL || 'e2e-teacher@mymemomaster.local',
-  password: process.env.E2E_TEACHER_PASSWORD || 'E2eTeacher1234!',
-}
 
 /** Se connecte et renvoie { token, userId }. */
 async function login({ email, password }) {
@@ -56,15 +45,53 @@ async function login({ email, password }) {
   return { token, userId: payload.id }
 }
 
+/**
+ * Comme login(), mais renvoie `{ error }` au lieu de lever : un compte qui exige une double authentification par
+ * e-mail (c'est le cas des rôles d'administration) ne peut pas être automatisé, et ne doit pas bloquer tout le lot.
+ */
+async function tryLogin({ email, password }) {
+  const res = await fetch(`${API}/users/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) return { error: `HTTP ${res.status}` }
+  if (body.twoFactorRequired) return { error: 'double authentification par e-mail requise' }
+  if (!body.token) return { error: 'réponse sans jeton' }
+  const payload = JSON.parse(Buffer.from(body.token.split('.')[1], 'base64url').toString('utf8'))
+  return { token: body.token, userId: payload.id }
+}
+
 const authed = (token) => ({
   'Content-Type': 'application/json',
   Authorization: `Bearer ${token}`,
 })
 
 export default async function globalSetup() {
-  const admin = await login(ADMIN)
-  const student = await login(STUDENT)
-  const teacher = await login(TEACHER)
+  const student = await login(accounts.student())
+  const teacher = await login(accounts.teacher())
+
+  // Créer le groupe exige un administrateur. S'il ne peut pas se connecter sans humain (2FA), on vérifie que le groupe
+  // existe déjà (créé lors d'un passage précédent) ; sinon les parcours « classe » sont ignorés, pas le reste du lot.
+  const admin = await tryLogin(accounts.admin())
+  if (admin.error) {
+    // En CI la stack est jetable et l'admin vient de .env.ci : un échec est une vraie régression, jamais un cas à ignorer.
+    if (process.env.CI) throw new Error(`Connexion admin impossible en CI (${admin.error}).`)
+    const mine = await fetch(`${API}/class-groups`, { headers: authed(teacher.token) })
+    const list = mine.ok ? await mine.json() : []
+    const present = (Array.isArray(list) ? list : (list.data ?? [])).some((g) => g.code === GROUP_CODE)
+    process.env.E2E_GROUP_READY = present ? 'true' : 'false'
+    console.warn(
+      `[e2e] compte admin inutilisable (${admin.error}) : ` +
+        (present
+          ? `groupe « ${GROUP_CODE} » déjà présent, on continue.`
+          : `groupe « ${GROUP_CODE} » absent : les parcours de l'espace classe sont ignorés. ` +
+            'Créez-le une fois avec un administrateur (ou fournissez un compte admin sans 2FA), puis relancez.')
+    )
+    return
+  }
+  process.env.E2E_GROUP_READY = 'true'
 
   // ── Groupe classe, créé une seule fois ────────────────────────────────────
   const listRes = await fetch(`${API}/class-groups`, { headers: authed(admin.token) })

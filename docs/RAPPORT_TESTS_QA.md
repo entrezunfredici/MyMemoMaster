@@ -102,7 +102,7 @@ cd my_memo_master_front && npm run test:e2e
 docker run --rm -i --network my_memo_master_dev_network \
   -e BASE_URL=http://api:3000 \
   -e E2E_STUDENT_EMAIL=e2e-student@mymemomaster.local \
-  -e E2E_STUDENT_PASSWORD='E2eStudent1234!' \
+  -e E2E_STUDENT_PASSWORD="$E2E_STUDENT_PASSWORD" \
   grafana/k6 run - < load-tests/api-load.js
 ```
 

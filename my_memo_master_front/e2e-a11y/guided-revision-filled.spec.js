@@ -44,6 +44,9 @@ async function audit(page, baseURL, url, routes = {}) {
     if (path === `users/${USER.userId}`) return json(USER)
     if (path.startsWith('onboardingState')) return json({ tour_seen: true })
     if (path in routes) return json(routes[path])
+    // Signe de vie d'un écran de parcours ouvert : même vue que le parcours simulé, jamais une liste vide
+    const beat = path.match(/^adaptive-revisions\/(\d+)\/heartbeat$/)
+    if (beat && `adaptive-revisions/${beat[1]}` in routes) return json(routes[`adaptive-revisions/${beat[1]}`])
     return json({ data: [] })
   })
 

@@ -1,16 +1,20 @@
 <template>
-  <!-- Raccourci du menu : lance (ou reprend) la révision adaptative sans passer par la to-do ni le calendrier. -->
-  <!-- Masqué tant qu'il n'y a rien à réviser : un bouton inactif en permanence ne servirait qu'à brouiller le menu. -->
+  <!-- Raccourci de l'accueil : lance (ou reprend) la révision adaptative sans passer par la to-do ni le calendrier. -->
+  <!-- Masqué tant qu'il n'y a rien à réviser : un bouton inactif en permanence ne servirait qu'à brouiller l'accueil. -->
   <button
     v-if="visible"
     type="button"
-    class="p-3 rounded-lg text-light bg-primary"
+    class="revision-launch"
     :aria-label="label"
-    :title="label"
     data-testid="revision-launch"
+    data-tour="revision-launch"
     @click="onClick"
   >
-    <PlayIcon class="size-8" />
+    <PlayIcon class="revision-launch__icon" aria-hidden="true" />
+    <span class="revision-launch__text">
+      <span class="revision-launch__title">{{ label }}</span>
+      <span class="revision-launch__subtitle">{{ subtitle }}</span>
+    </span>
   </button>
 </template>
 
@@ -36,6 +40,12 @@ const openRun = computed(() => guidedStore.openRuns?.[0] ?? null)
 const visible = computed(() => Boolean(openRun.value) || candidates.value.length > 0)
 const label = computed(() => (openRun.value ? 'Reprendre ma révision' : 'Commencer ma révision'))
 
+const subtitle = computed(() =>
+  openRun.value
+    ? 'Votre parcours de révision est en cours.'
+    : 'Lancez la séance de révision prévue aujourd’hui.',
+)
+
 const onClick = async () => {
   if (openRun.value) {
     await router.push({ name: 'guided-revision', params: { runId: String(openRun.value.runId) } })
@@ -53,3 +63,46 @@ onMounted(() => {
   guidedStore.fetchOpenRuns()
 })
 </script>
+
+<style scoped>
+.revision-launch {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  text-align: left;
+  background: var(--indigo-700);
+  color: #fff;
+  border: 2px solid var(--indigo-700);
+  border-radius: 12px;
+  padding: 16px 20px;
+  cursor: pointer;
+  transition: box-shadow 0.15s, filter 0.15s;
+}
+
+.revision-launch:hover {
+  filter: brightness(1.1);
+  box-shadow: 0 4px 12px rgb(var(--indigo-500-rgb) / 0.3);
+}
+
+.revision-launch__icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.revision-launch__text {
+  display: flex;
+  flex-direction: column;
+}
+
+.revision-launch__title {
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.revision-launch__subtitle {
+  font-size: 14px;
+  opacity: 0.85;
+}
+</style>

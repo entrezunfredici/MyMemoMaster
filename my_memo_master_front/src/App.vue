@@ -59,7 +59,6 @@
           </router-link>
         </div>
         <div class="flex flex-col items-center gap-3 justify-center">
-          <RevisionLaunchButton />
           <button v-if="badgesStore.zen" type="button" aria-label="Désactiver le mode zen"
             title="Mode zen actif : cliquer pour le désactiver et retrouver les badges"
             data-testid="zen-disable" class="text-primary bg-light p-3 rounded-lg" @click="disableZen">
@@ -136,7 +135,6 @@ import { isMobile } from '@/helpers/functions';
 import NotificationBell from '@/components/NotificationBellComponent.vue'
 import GuidedTourBanner from '@/components/GuidedTourBannerComponent.vue'
 import GuidedRevisionBanner from '@/components/GuidedRevisionBanner.vue'
-import RevisionLaunchButton from '@/components/RevisionLaunchButton.vue'
 import OnboardingTour from '@/components/OnboardingTourComponent.vue'
 import MobileNav from '@/components/MobileNavComponent.vue'
 import BadgeCelebration from '@/components/badges/BadgeCelebration.vue'

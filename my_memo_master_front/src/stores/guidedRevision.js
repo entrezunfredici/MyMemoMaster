@@ -116,7 +116,12 @@ export const useGuidedRevisionStore = defineStore('guidedRevision', {
       if (!this.run || this.run.status !== 'active') return
       try {
         const resp = await adaptiveRevisionApi.heartbeat(this.run.runId)
-        if (resp?.status === 200 && resp.data?.status !== this.run.status) this.applyView(resp.data)
+        // Une réponse n'est appliquée que si c'est bien une vue du MÊME parcours : toute autre forme (corps vide, erreur
+        // d'un proxy) ne doit jamais remplacer l'état affiché.
+        const view = resp?.data
+        if (resp?.status === 200 && view?.runId === this.run.runId && view.status && view.status !== this.run.status) {
+          this.applyView(view)
+        }
       } catch {
         // volontairement silencieux
       }

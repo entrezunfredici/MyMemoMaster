@@ -150,6 +150,17 @@ describe('useGuidedRevisionStore', () => {
       expect(store.snapshotAt).toBe(at)
     })
 
+    it('réponse qui n’est pas la vue de ce parcours (corps vide, autre parcours) - ignorée, l’état affiché est conservé', async () => {
+      const store = useGuidedRevisionStore()
+      store.applyView(view())
+      for (const body of [{ data: [] }, [], null, view({ runId: 99, status: 'paused' }), { message: 'erreur' }]) {
+        api.heartbeat.mockResolvedValue(ok(body))
+        await store.heartbeat()
+        expect(store.run.runId).toBe(12)
+        expect(store.isActive).toBe(true)
+      }
+    })
+
     it('parcours en pause ou absent - aucun appel ; erreur réseau - silencieuse', async () => {
       const store = useGuidedRevisionStore()
       await store.heartbeat()

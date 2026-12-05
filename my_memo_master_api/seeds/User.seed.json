@@ -3,7 +3,6 @@
     "userId": 1,
     "roleId": 1,
     "email": "j.doe@test.com",
-    "name": "John Doe",
-    "password": "password"
+    "name": "John Doe"
   }
 ]

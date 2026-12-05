@@ -28,8 +28,9 @@ const seedDatabase = async () => {
     await db.instance.query('PRAGMA foreign_keys = OFF')
 
     const users = require('./seeds/User.seed.json')
+    const demoUserPassword = require('./helpers/demoUserPassword')
     users.forEach((user) => {
-      user.password = bcrypt.hashSync(user.password, 10)
+      user.password = bcrypt.hashSync(demoUserPassword(), 10)
     })
     await db.User.bulkCreate(users)
     logger.info('Users table seeded successfully')

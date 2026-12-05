@@ -111,6 +111,10 @@ jobs:
       - name: Create external Traefik network
         run: docker network create traefik_proxy || true
 
+      # Les secrets de .env.ci sont vides dans le dépôt : on les génère (aléatoires, jetables) avant de démarrer la pile.
+      - name: Generate throwaway CI credentials
+        run: bash scripts/ci-credentials.sh .env.ci
+
       # .env.ci : aucune valeur réelle, pile jetable détruite avec le runner.
       - name: Start application stack
         run: docker compose --env-file .env.ci --profile dev up -d --build

@@ -340,7 +340,7 @@
 **Fichiers créés :**
 - `migrations/20260605000001-add-indexes.js` — migration Sequelize CLI pour les 13 index FK créés en M-00.04 (User.roleId, LeitnerSystem.idUser, LeitnerBox.idSystem, LeitnerCard.idQuestion/idBox/next_review_at, Response.idQuestion, Fields.idType/idUnit, MindMap.userId/subjectId, Test.subjectId, Tutorials.subjectId)
 - `seeders/20260605000001-seed-roles.js` — seeder CLI : insère les rôles Admin et Étudiant dans la table Role
-- `seeders/20260605000002-seed-admin-user.js` — seeder CLI : insère un user admin (`admin@mymemomaster.local` / `Admin1234!`) avec password hashé bcrypt
+- `seeders/20260605000002-seed-admin-user.js` — seeder CLI : insère un user admin (`admin@mymemomaster.local` / mot de passe lu dans `ADMIN_SEED_PASSWORD`) avec password hashé bcrypt
 
 **Fichiers modifiés :**
 - `.sequelizerc` — ajout de `seeders-path` pointant vers `my_memo_master_api/seeders/`
@@ -353,12 +353,12 @@
 
 **Hypothèses posées :**
 - Les seeds JSON dans `seeds/*.seed.json` sont conservés comme documentation de structure mais ne sont pas utilisés par Sequelize CLI — les seeders CLI sont dans `seeders/`.
-- Le mot de passe admin par défaut est `Admin1234!` — à changer impérativement avant la mise en production.
+- Le mot de passe admin vient de `ADMIN_SEED_PASSWORD` (plus aucune valeur par défaut depuis 2026-12-05).
 - Le seeder user admin n'est pas idempotent (échec si userId=1 existe déjà) — à lancer une seule fois sur une base vide.
 
 **Dette / points d'attention :**
 - Les seeds JSON (`seeds/*.seed.json`) pour Subject, LeitnerSystem, LeitnerCard, Question, Response, Test, Diagramme sont des données métier interdépendantes — non converties en seeders CLI car elles supposent un utilisateur et des relations déjà en place. À créer séparément si des jeux de données de démo sont nécessaires.
-- Définir `ADMIN_SEED_PASSWORD` dans `.env` avant le premier `db:seed:all` en production (fallback `Admin1234!` actif uniquement en dev).
+- Définir `ADMIN_SEED_PASSWORD` dans `.env` avant le premier `db:seed:all` en production (plus aucun repli : le seeder refuse de s'exécuter sans elle).
 
 ---
 
@@ -1671,7 +1671,7 @@ SELECT setval('"User_userId_seq"', (SELECT MAX("userId") FROM "User"));
 **Dette :** ajouter cette remise à zéro dans le dernier seeder ou dans `entrypoint.sh`.
 
 **Tests validés :**
-- `POST /api/v1/users/login` → 200 + token JWT (admin@mymemomaster.local / Admin1234!)
+- `POST /api/v1/users/login` → 200 + token JWT (admin@mymemomaster.local / mot de passe de `ADMIN_SEED_PASSWORD`)
 - `GET /api/v1/roles` → 200 + 5 rôles (Admin plateforme, Étudiant, Enseignant, Admin établissement, Modérateur)
 - `POST /api/v1/roles` sans token → 401
 - `POST /api/v1/roles` avec token étudiant → 403
@@ -14417,3 +14417,30 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Prérequis réels pour rejouer** : API lancée avec `RATE_LIMIT_DISABLED=true` ; `global-setup.js` échoue (401 sur le compte admin local) : lancer le fichier avec une config sans `globalSetup`, ou renseigner `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD`.
 
 **Dette** : accessibilité (axe) du parcours réel et pilote restent à faire (C-07.09) ; le scénario de rechargement (pagehide) n'est pas couvert (Playwright ne le déclenche pas de façon fiable).
+
+
+## [2026-12-05] [FIX] E2E — Plus aucun mot de passe dans le code ; global-setup robuste face à un admin en 2FA
+
+**Front (`my_memo_master_front`)**
+- `e2e/env.js` (nouveau) : `requireEnv` / `accounts` lisent les identifiants dans l'environnement, sinon dans le `.env` racine (clé demandée seulement, rien d'affiché) et **échouent avec un message qui nomme la variable** s'ils manquent. Les mots de passe par défaut (`E2eStudent…`, `E2eTeacher…`, `Admin…`) sont retirés de `global-setup.js`, `journeys.spec.js` et `guided-revision.spec.js`.
+- `e2e/global-setup.js` : l'admin du `.env` local est soumis à la 2FA par e-mail (non automatisable, et on ne la contourne pas) : le lot continue, avertit, et les parcours « classe » (`journeys.spec.js`) sont ignorés si le groupe de test est absent. **En CI (`CI=true`), un échec de connexion admin fait échouer le lot** (jamais ignoré).
+- CI inchangée : `ci.yml` source déjà `ADMIN_SEED_*` et `E2E_*` depuis `.env.ci` (pile jetable) ; **aucun secret GitHub à ajouter**.
+
+**À faire en local** : ajouter `E2E_STUDENT_PASSWORD` et `E2E_TEACHER_PASSWORD` au `.env` (non suivi par git).
+
+**Dette** : des mots de passe par défaut subsistent hors périmètre E2E : `load-tests/api-load.js` et `grading-load.js` (repli `E2E_STUDENT_PASSWORD`), `docs/RAPPORT_TESTS_QA.md` (exemple de commande), `my_memo_master_api/seeders/20260605000002-seed-admin-user.js` (repli dev `ADMIN_SEED_PASSWORD`). Non rejoué après ce changement : l'API locale a été relancée avec le limiteur de débit actif (429) pendant les tests manuels.
+
+
+## [2026-12-05] [FIX] Plus aucun mot de passe en clair dans le dépôt ; audit RGAA du parcours réparé
+
+**Mots de passe** (variables d'environnement, jamais de valeur par défaut)
+- `my_memo_master_api/seeders/20260605000002-seed-admin-user.js` : plus de repli `ADMIN_SEED_PASSWORD` ; refuse de s'exécuter sans (testé).
+- `my_memo_master_api/seeds/User.seed.json` : mot de passe retiré ; les trois seeders historiques (`seeder.js`, `db_seeder.js`, `msbd_seeder.js`) le lisent dans `DEMO_USER_PASSWORD` via `helpers/demoUserPassword.js`.
+- `load-tests/api-load.js`, `grading-load.js` : `E2E_STUDENT_PASSWORD` obligatoire. `docs/RAPPORT_TESTS_QA.md` et l'historique de ce fichier : valeurs retirées.
+- `.env.ci` : les 6 secrets (`PG_PASS`, `AUTH_JWT_SECRET`, `ADMIN_SEED_PASSWORD`, `E2E_STUDENT_PASSWORD`, `E2E_TEACHER_PASSWORD`, `PGADMIN_DEFAULT_PASSWORD`/`PASSWORD`) sont vides ; `scripts/ci-credentials.sh` les génère (aléatoires, masqués dans les journaux) au début de chaque job via une étape ajoutée à `ci.yml` et `security.yml`. **Aucun secret GitHub à créer.**
+- `.env.example` : + `DEMO_USER_PASSWORD`, `ADAPTIVE_IDLE_PAUSE_SECONDS`, et (commentés) `ADMIN_SEED_EMAIL`, `E2E_BASE_URL`, `E2E_DB_CONTAINER`. `docker-compose.yml` transmet `ADAPTIVE_IDLE_PAUSE_SECONDS`.
+- **Non vérifié** : le premier passage réel de la CI (YAML valide, script testé en local, `docker compose config` valide).
+
+**Audit RGAA** : le nouveau signe de vie du parcours partait aussi dans l'audit simulé (qui répond `{ data: [] }` aux routes inconnues) et `stores/guidedRevision.js#heartbeat` remplaçait le parcours par cette réponse : 5 tests rouges en CI. Corrigé : le store n'applique une réponse que si c'est la vue du même parcours (test +1) ; la maquette déclare la route `heartbeat`. `npm run test:a11y` : 93 réussis, 0 échec.
+
+**Dette** : `.env.ci` garde des valeurs factices de 6 caractères (SMTP, Cloudflare) sans effet ; `JWT`/S3 hors périmètre ; rôle admin local soumis à la 2FA (voir E2E).

@@ -53,7 +53,9 @@ import { Rate, Trend, Counter } from 'k6/metrics'
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:3000'
 const EMAIL = __ENV.E2E_STUDENT_EMAIL || 'e2e-student@mymemomaster.local'
-const PASSWORD = __ENV.E2E_STUDENT_PASSWORD || 'E2eStudent1234!'
+const PASSWORD = __ENV.E2E_STUDENT_PASSWORD
+// Aucun mot de passe par défaut dans le dépôt : sans la variable, le test s'arrête avant de charger quoi que ce soit.
+if (!PASSWORD) throw new Error('E2E_STUDENT_PASSWORD est requis (voir .env.example)')
 const SCENARIO = __ENV.SCENARIO || 'cache'
 const MAX_VUS = parseInt(__ENV.MAX_VUS || '20', 10)
 const UNIQUE = __ENV.UNIQUE === 'true'

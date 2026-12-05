@@ -34,8 +34,9 @@ const seedDatabase = async () => {
     // await db.instance.query('ALTER TABLE "LeitnerSystem" DISABLE TRIGGER ALL');
 
     const users = require('./seeds/User.seed.json')
+    const demoUserPassword = require('./helpers/demoUserPassword')
     users.forEach((user) => {
-      user.password = bcrypt.hashSync(user.password, 10)
+      user.password = bcrypt.hashSync(demoUserPassword(), 10)
     })
     await db.User.bulkCreate(users)
     console.log('Users table seeded successfully')

@@ -16,16 +16,11 @@
  * Voir playwright.e2e.config.js.
  */
 import { test, expect } from '@playwright/test'
+import { accounts } from './env.js'
 
-const STUDENT = {
-  email: process.env.E2E_STUDENT_EMAIL || 'e2e-student@mymemomaster.local',
-  password: process.env.E2E_STUDENT_PASSWORD || 'E2eStudent1234!',
-}
+const STUDENT = accounts.student()
 
-const TEACHER = {
-  email: process.env.E2E_TEACHER_EMAIL || 'e2e-teacher@mymemomaster.local',
-  password: process.env.E2E_TEACHER_PASSWORD || 'E2eTeacher1234!',
-}
+const TEACHER = accounts.teacher()
 
 /** Connexion par le formulaire réel, pas par injection de jeton. */
 async function login(page, { email, password }) {
@@ -40,6 +35,10 @@ async function login(page, { email, password }) {
   await expect(page).toHaveURL(/\/$/, { timeout: 15000 })
 }
 
+// Les vues « classe » ont besoin du groupe monté par global-setup.js (voir son avertissement s'il est absent).
+const GROUP_MISSING = () => process.env.E2E_GROUP_READY === 'false'
+const GROUP_REASON = "groupe de classe de test absent (global-setup.js : compte admin inutilisable)"
+
 test.describe('QA.03 — parcours étudiant', () => {
   test('se connecte et atteint les écrans privés', async ({ page }) => {
     await login(page, STUDENT)
@@ -53,6 +52,7 @@ test.describe('QA.03 — parcours étudiant', () => {
   })
 
   test('voit la vue ÉTUDIANT de l espace classe', async ({ page }) => {
+    test.skip(GROUP_MISSING(), GROUP_REASON)
     await login(page, STUDENT)
     await page.goto('/classroom')
 
@@ -72,6 +72,7 @@ test.describe('QA.03 — parcours étudiant', () => {
 
 test.describe('QA.05 — parcours enseignant', () => {
   test('se connecte et voit la vue ENSEIGNANT de l espace classe', async ({ page }) => {
+    test.skip(GROUP_MISSING(), GROUP_REASON)
     await login(page, TEACHER)
     await page.goto('/classroom')
 

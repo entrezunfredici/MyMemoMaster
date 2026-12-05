@@ -34,8 +34,9 @@ const seedDatabase = async () => {
     // Répétez pour d'autres tables si nécessaire
 
     const users = require('./seeds/User.seed.json')
+    const demoUserPassword = require('./helpers/demoUserPassword')
     users.forEach((user) => {
-      user.password = bcrypt.hashSync(user.password, 10)
+      user.password = bcrypt.hashSync(demoUserPassword(), 10)
     })
 
     const roles = require('./seeds/Role.seed.json')

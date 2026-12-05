@@ -15,18 +15,13 @@
  */
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
+import { accounts } from './env.js'
 
 const BASE = process.env.E2E_BASE_URL || 'http://localhost'
 const API = `${BASE}/api/v1`
 
-const STUDENT = {
-  email: process.env.E2E_STUDENT_EMAIL || 'e2e-student@mymemomaster.local',
-  password: process.env.E2E_STUDENT_PASSWORD || 'E2eStudent1234!',
-}
-const TEACHER = {
-  email: process.env.E2E_TEACHER_EMAIL || 'e2e-teacher@mymemomaster.local',
-  password: process.env.E2E_TEACHER_PASSWORD || 'E2eTeacher1234!',
-}
+const STUDENT = accounts.student()
+const TEACHER = accounts.teacher()
 
 const CARDS = [
   { statement: 'Capitale de la France ?', answer: 'Paris' },
