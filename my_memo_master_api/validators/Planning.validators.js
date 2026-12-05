@@ -3,9 +3,13 @@ const { body, query } = require('express-validator')
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
 const toMinutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 
+// Un paramètre répété (`?time[]=…&time[]=…`) arrive sous forme de tableau : il est refusé avant d'atteindre le service,
+// qui lit `time` comme une chaîne (alerte CodeQL js/type-confusion-through-parameter-tampering).
+const isSingleValue = (value) => typeof value === 'string'
+
 exports.getProposals = [
-  query('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/).bail().isISO8601({ strict: true }).withMessage('La date doit être au format AAAA-MM-JJ.'),
-  query('time').optional().matches(TIME_REGEX).withMessage("L'heure doit être au format HH:MM.")
+  query('date').optional().custom(isSingleValue).withMessage('La date doit être une valeur unique.').bail().matches(/^\d{4}-\d{2}-\d{2}$/).bail().isISO8601({ strict: true }).withMessage('La date doit être au format AAAA-MM-JJ.'),
+  query('time').optional().custom(isSingleValue).withMessage("L'heure doit être une valeur unique.").bail().matches(TIME_REGEX).withMessage("L'heure doit être au format HH:MM.")
 ]
 
 exports.savePreferences = [

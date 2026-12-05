@@ -1,5 +1,6 @@
 const dayjs = require('dayjs')
 const userDataExportService = require('../services/UserDataExport.service')
+const userDataImportService = require('../services/UserDataImport.service')
 const logger = require('../helpers/logger')
 
 /**
@@ -27,10 +28,10 @@ exports.exportMyData = async (req, res) => {
  */
 exports.importMyData = async (req, res) => {
   try {
-    const summary = await userDataExportService.importUserData(req.user.id, req.body)
+    const summary = await userDataImportService.importUserData(req.user.id, req.body)
     res.status(201).send({ message: 'Import terminé avec succès.', data: summary })
   } catch (error) {
-    if (error instanceof userDataExportService.ImportValidationError) {
+    if (error instanceof userDataImportService.ImportValidationError) {
       return res.status(400).send({ message: error.message })
     }
     logger.error(error?.message || error)

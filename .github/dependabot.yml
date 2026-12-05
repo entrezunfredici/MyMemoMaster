@@ -1,0 +1,11 @@
+# Met à jour les actions GitHub épinglées par SHA (le commentaire « # v4 » indique la version suivie).
+# Seul l'écosystème github-actions est déclaré ici : les mises à jour de sécurité npm restent gérées par GitHub.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ['*']

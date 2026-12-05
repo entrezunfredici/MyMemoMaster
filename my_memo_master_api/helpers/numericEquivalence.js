@@ -82,12 +82,14 @@ function parseNumber(text) {
   if (!s) return null
 
   let percent = false
-  if (/%$/.test(s)) {
+  // trimEnd plutôt que `\s*` devant l'ancre `$` : sur un long texte d'espaces, l'expression régulière est polynomiale
+  // (alerte CodeQL js/polynomial-redos) ; le résultat est identique.
+  if (s.endsWith('%')) {
     percent = true
-    s = s.replace(/\s*%$/, '')
+    s = s.slice(0, -1).trimEnd()
   } else if (/\bpour ?cent$/.test(s)) {
     percent = true
-    s = s.replace(/\s*pour ?cent$/, '')
+    s = s.replace(/pour ?cent$/, '').trimEnd()
   }
 
   // Chiffres : « 1 000,5 », « 3.14 », « -2 »

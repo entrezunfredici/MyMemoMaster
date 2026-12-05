@@ -599,6 +599,47 @@ describe('Parcours de révision adaptative (base réelle)', () => {
       expect(await slotDone(session.id)).toBe(true)
     })
 
+    describe('clôture avant que le moteur ait proposé la suite', () => {
+      it('toutes les cartes validées, bloc non terminé, aucun exercice lié - valide le créneau et enregistre le bilan', async () => {
+        const { session, started } = await startRun()
+        await playBlock(started, ALL_RIGHT) // bloc encore « en cours » : l'étudiant clique sur Terminer la séance
+        const finished = await service.finishRun(started.runId, userA.userId)
+        expect(finished).toMatchObject({ outcome: 'completed', slotValidated: true })
+        expect(await slotDone(session.id)).toBe(true)
+        const steps = await stepsOf(started.runId)
+        expect(steps[steps.length - 1]).toMatchObject({ activityType: 'SUMMARY', status: 'completed' })
+        // Le verdict ne dépend pas d'une relecture : la clôture a figé le bilan.
+        expect(await service.getRun(started.runId, userA.userId)).toMatchObject({ outcome: 'completed', slotValidated: true })
+      })
+
+      it('cartes validées mais le moteur aurait proposé la série d\'exercices - ne valide pas le créneau', async () => {
+        const { session, started } = await startRun({ idTest: exerciseTest.testId })
+        await playBlock(started, ALL_RIGHT)
+        const finished = await service.finishRun(started.runId, userA.userId)
+        expect(finished).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: false })
+        expect(await slotDone(session.id)).toBe(false)
+        expect((await typesOf(started.runId)).some((t) => t.startsWith('SUMMARY'))).toBe(false)
+      })
+
+      it('série liée déjà maîtrisée (le moteur ne la propose pas) - valide le créneau', async () => {
+        await TestResult.create({ testId: exerciseTest.testId, userId: userA.userId, score: 9, total: 10, completedAt: new Date(Date.now() - 60000) })
+        const { session, started } = await startRun({ idTest: exerciseTest.testId })
+        await playBlock(started, ALL_RIGHT)
+        const finished = await service.finishRun(started.runId, userA.userId)
+        expect(finished).toMatchObject({ outcome: 'completed', slotValidated: true })
+        expect(await slotDone(session.id)).toBe(true)
+      })
+
+      it('carte mentale seulement ouverte, rien d\'autre fait - aucun travail réel, le créneau n\'est pas validé', async () => {
+        const { session, started } = await startRun({}, { chapterIsNew: true })
+        expect(started.nextActivity.type).toBe('MINDMAP')
+        await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
+        const finished = await service.finishRun(started.runId, userA.userId)
+        expect(finished).toMatchObject({ outcome: 'no_work', slotValidated: false })
+        expect(await slotDone(session.id)).toBe(false)
+      })
+    })
+
     it('finishRun - rejoué - ne revalide rien et retourne le même état', async () => {
       const { session, started } = await startRun()
       await playWholeBlock(started)

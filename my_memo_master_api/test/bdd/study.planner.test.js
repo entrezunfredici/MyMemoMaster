@@ -94,6 +94,15 @@ describe('Disponibilités', () => {
   test('sans authentification - 401', async () => {
     expect((await request(app).get(`${BASE}/proposals`)).status).toBe(401)
   })
+
+  test.each([
+    ['time répété', 'time[]=08:00&time[]=09:00'],
+    ['date répétée', `date[]=${MONDAY}&date[]=${MONDAY}`],
+    ['time en objet', 'time[a]=08:00']
+  ])('%s - 400 sans calcul (un paramètre doit être une valeur unique)', async (_label, queryString) => {
+    const res = await request(app).get(`${BASE}/proposals?${queryString}`).set('Authorization', `Bearer ${token}`)
+    expect(res.status).toBe(400)
+  })
 })
 
 describe('Propositions', () => {

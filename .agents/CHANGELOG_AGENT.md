@@ -14472,7 +14472,7 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Front** : `FlashcardsSessionPage.vue` (en parcours, bouton actif et libellé « Je ne sais pas » tant que le champ est vide), `adaptiveRevisionMessages.js#remainingWorkMessage`, `GuidedRevisionPage.vue` (ligne « il restait : … » si le créneau n'est pas validé).
 **Tests** : API 158 suites / 3 417 tests verts (anciens tests réécrits pour la nouvelle règle : partial ≠ validé ; +7 : petit système de 3 cartes, bloc passé, validation vide, mode libre inchangé…) ; front 3 324 verts ; ESLint propres. `docs` : spec §10.4 mise à jour.
 **Non vérifié** : E2E Playwright non relancés (pile Docker absente) ; le scénario nominal répond à toutes les cartes puis atteint le bilan, il doit rester vert. Journal de la tâche Odoo 1476 non mis à jour.
-**Dette** : seuils du §5 (maîtrise, rappel, durées) toujours à valider (points 3 à 7 de la liste produit) ; le cas « clôture avant que l'exercice soit proposé » est à revoir après le pilote.
+**Dette** : seuils du §5 (maîtrise, rappel, durées) toujours à valider (points 3 à 7 de la liste produit) ; le cas « clôture avant que l'exercice soit proposé » est traité dans l'entrée suivante.
 
 **Confirmation produit (2026-12-05, même session)** : un exercice n'est exigé que s'il a été proposé à l'étudiant (aucun changement de code) ; les seuils du §5 de la spec (maîtrise 40/70/85 %, rappel 70/85 %, 5 réponses fiables, un cycle de remédiation, durées) sont conservés tels quels, à réviser après le pilote. **C-07.01 : validé.** Reste C-07.09 (pilote avec des étudiants).
 
@@ -14483,3 +14483,20 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Vérifié** : les 6 requêtes ont été exécutées sur une base SQLite en mémoire remplie de données d'essai (résultats cohérents) ; **non exécutées sur PostgreSQL** (syntaxe volontairement portable).
 **Limite connue** : une carte validée avec « Je ne sais pas » est enregistrée comme réponse fausse, sans marqueur distinct dans `LeitnerAttempt` ; à revoir après le pilote si le besoin se confirme.
 **Reste (C-07.09)** : trouver les volontaires et mener le pilote (action humaine).
+
+
+## [2026-12-05] [IMP] C-07.01 — Clôture avant la suite proposée : le moteur est rejoué pour savoir s'il prévoyait un exercice
+
+**API** : `services/AdaptiveRevision.service.js` — `_simulateRemainingPlan` (lecture seule, 6 pas), `_slotRequirements` expose `finishable`, `atSummary`, `workDone` ; `_changeRunStatus` enregistre une étape `SUMMARY` terminée et valide le créneau si le moteur n'avait plus rien à proposer ; `_closure` n'expose toujours que les 4 compteurs de `requirements`.
+**Tests** : `adaptive.revision.test.js` +4 (aucune série liée → validé et bilan enregistré, relecture stable ; série à proposer → non validé ; série déjà maîtrisée → validé ; carte mentale seulement ouverte → `no_work`). Fichiers ARE : 127/127.
+**Impact pilote** : la clôture peut ajouter une étape `SUMMARY` ; les requêtes du protocole comptent les étapes par type, vérifier qu'aucune ne suppose un seul bilan par parcours.
+
+
+## [2026-12-05] [REF] [FIX] Dette hors périmètre : découpages, alertes CodeQL réelles, actions épinglées, secret scanning
+
+**Découpages** (voir DECISIONS) : `UserDataImport.service.js` (nouveau, 471 lignes) ← `UserDataExport.service.js` (688 → 212) ; `helpers/userDataExportFormat.js` ; `AdaptiveRevisionClosure.service.js` (nouveau, 121 lignes) ← `AdaptiveRevision.service.js` (882 → 775). Controller `UserData`, validateur `User`, commentaire d'`app.js` et tests (`UserDataImport.service.test.js` créé, controller test séparé) adaptés. `Semantic.service` / `User.service` volontairement laissés.
+**Alertes CodeQL corrigées dans le code** : `Planning.validators.js` refuse `date`/`time` répétés (`?time[]=…`, 400 ; 3 tests dans `study.planner.test.js`) — `js/type-confusion-through-parameter-tampering` (critical) ; `helpers/numericEquivalence.js` : `trimEnd()` au lieu de `\s*…$` — `js/polynomial-redos` (comportement identique, 61 tests verts). `sanitize.middleware.js` (remote-property-injection) était déjà corrigé en local : l'alerte se fermera au prochain scan de `main`.
+**GitHub** : 38 `uses:` épinglés par SHA dans les 6 workflows (YAML relu), `.github/dependabot.yml` créé, secret scanning + push protection **activés** (API), Dependabot security updates déjà actif.
+**Vérifié** : API 159 suites / 3 424 tests verts, ESLint propre. Rien lancé côté CI (workflows non exécutés), pas de test du refus de push par la protection.
+**Non fait** : fermeture des alertes CodeQL jugées faux positifs (19 `log-injection` couvertes par `helpers/logger.js`, 3 `user-controlled-bypass`, 1 `missing-rate-limiting` du health) — le classifieur de permissions l'a refusée, à faire par l'utilisateur ; `untrusted-checkout` de `cd.yml` ; variable de dépôt `A11Y_BASE_URLS` ; revue visuelle des bordures et test au lecteur d'écran ; branches anciennes non supprimées.
+

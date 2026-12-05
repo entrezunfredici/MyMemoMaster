@@ -20,9 +20,10 @@ jest.mock('../../models/index', () => ({
 jest.mock('../../jobs/fifo.cron', () => ({ startFifoCron: jest.fn() }))
 jest.mock('../../helpers/logger', () => ({ info: jest.fn(), error: jest.fn(), warn: jest.fn() }))
 jest.mock('../../helpers/sendEmail', () => jest.fn())
-jest.mock('../../services/UserDataExport.service', () => {
+jest.mock('../../services/UserDataExport.service', () => ({ exportUserData: jest.fn() }))
+jest.mock('../../services/UserDataImport.service', () => {
   class ImportValidationError extends Error {}
-  return { exportUserData: jest.fn(), importUserData: jest.fn(), ImportValidationError }
+  return { importUserData: jest.fn(), ImportValidationError }
 })
 
 process.env.AUTH_JWT_SECRET = 'test-secret'
@@ -33,6 +34,7 @@ const request = require('supertest')
 const jwt = require('jsonwebtoken')
 const app = require('../../app')
 const exportService = require('../../services/UserDataExport.service')
+const importService = require('../../services/UserDataImport.service')
 const { User } = require('../../models/index')
 
 const token = jwt.sign({ id: 1, name: 'Test', email: 't@example.com' }, 'test-secret', { expiresIn: '1d' })
@@ -78,34 +80,34 @@ describe('UserData Controller', () => {
 
   describe('POST /users/me/import', () => {
     it('201 — import réussi', async () => {
-      exportService.importUserData.mockResolvedValue(summary)
+      importService.importUserData.mockResolvedValue(summary)
       const res = await request(app).post('/api/v1/users/me/import').set(auth).send(body)
 
       expect(res.status).toBe(201)
-      expect(exportService.importUserData).toHaveBeenCalledWith(1, expect.objectContaining({ version: 1 }))
+      expect(importService.importUserData).toHaveBeenCalledWith(1, expect.objectContaining({ version: 1 }))
     })
 
     it('400 — enveloppe invalide', async () => {
       const res = await request(app).post('/api/v1/users/me/import').set(auth).send({ format: 'autre' })
       expect(res.status).toBe(400)
-      expect(exportService.importUserData).not.toHaveBeenCalled()
+      expect(importService.importUserData).not.toHaveBeenCalled()
     })
 
     it('400 — contenu refusé par le service', async () => {
-      exportService.importUserData.mockRejectedValue(new exportService.ImportValidationError('Type invalide'))
+      importService.importUserData.mockRejectedValue(new importService.ImportValidationError('Type invalide'))
       const res = await request(app).post('/api/v1/users/me/import').set(auth).send(body)
       expect(res.status).toBe(400)
       expect(res.body.message).toBe('Type invalide')
     })
 
     it('500 — erreur système', async () => {
-      exportService.importUserData.mockRejectedValue(new Error('db'))
+      importService.importUserData.mockRejectedValue(new Error('db'))
       const res = await request(app).post('/api/v1/users/me/import').set(auth).send(body)
       expect(res.status).toBe(500)
     })
 
     it('201 — accepte un corps supérieur à 10 Ko', async () => {
-      exportService.importUserData.mockResolvedValue(summary)
+      importService.importUserData.mockResolvedValue(summary)
       const big = { ...body, padding: 'a'.repeat(50 * 1024) }
       const res = await request(app).post('/api/v1/users/me/import').set(auth).send(big)
       expect(res.status).toBe(201)
