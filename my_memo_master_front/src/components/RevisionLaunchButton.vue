@@ -38,12 +38,12 @@ const candidates = computed(() => (sessionStore.todaySessions ?? []).filter(canG
 const openRun = computed(() => guidedStore.openRuns?.[0] ?? null)
 
 const visible = computed(() => Boolean(openRun.value) || candidates.value.length > 0)
-const label = computed(() => (openRun.value ? 'Reprendre ma révision' : 'Commencer ma révision'))
+const label = 'Parcours de révision guidé'
 
 const subtitle = computed(() =>
   openRun.value
-    ? 'Votre parcours de révision est en cours.'
-    : 'Lancez la séance de révision prévue aujourd’hui.',
+    ? 'Reprenez votre révision là où vous l’avez laissée.'
+    : 'Commencez la séance de révision prévue aujourd’hui.',
 )
 
 const onClick = async () => {
@@ -72,7 +72,7 @@ onMounted(() => {
   width: 100%;
   text-align: left;
   background: var(--indigo-700);
-  color: #fff;
+  color: rgb(var(--white));
   border: 2px solid var(--indigo-700);
   border-radius: 12px;
   padding: 16px 20px;

@@ -28,17 +28,17 @@ describe('GuidedTourBannerComponent — quitter le parcours (modale de confirmat
   it('« × » ouvre la modale (jamais window.confirm) ; le parcours n’est pas quitté avant la réponse', async () => {
     const nativeConfirm = vi.spyOn(window, 'confirm')
     const { wrapper, store } = mountBanner()
-    await wrapper.find('button[aria-label="Quitter le parcours guidé"]').trigger('click')
+    await wrapper.find('button[aria-label="Quitter le parcours de création guidé"]').trigger('click')
     expect(nativeConfirm).not.toHaveBeenCalled()
     const dialog = wrapper.find('[role="dialog"]')
-    expect(dialog.attributes('aria-label')).toBe('Quitter le parcours guidé')
+    expect(dialog.attributes('aria-label')).toBe('Quitter le parcours de création guidé')
     expect(dialog.text()).toContain('Votre progression sera perdue.')
     expect(store.quit).not.toHaveBeenCalled()
   })
 
   it('« Annuler » garde le parcours', async () => {
     const { wrapper, store } = mountBanner()
-    await wrapper.find('button[aria-label="Quitter le parcours guidé"]').trigger('click')
+    await wrapper.find('button[aria-label="Quitter le parcours de création guidé"]').trigger('click')
     await wrapper.find('.btn-modal-cancel').trigger('click')
     expect(store.quit).not.toHaveBeenCalled()
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
@@ -46,7 +46,7 @@ describe('GuidedTourBannerComponent — quitter le parcours (modale de confirmat
 
   it('« Confirmer » quitte le parcours', async () => {
     const { wrapper, store } = mountBanner()
-    await wrapper.find('button[aria-label="Quitter le parcours guidé"]').trigger('click')
+    await wrapper.find('button[aria-label="Quitter le parcours de création guidé"]').trigger('click')
     await wrapper.find('.btn-modal-danger').trigger('click')
     expect(store.quit).toHaveBeenCalledTimes(1)
   })

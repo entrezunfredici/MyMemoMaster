@@ -61,16 +61,16 @@ export const ONBOARDING_TOUR_STEPS = [
   },
   {
     selector: '[data-tour="guided-tour"]',
-    title: 'Parcours guidé',
+    title: 'Parcours de création guidé',
     intro:
-      'Pour démarrer, lancez le parcours guidé : il vous accompagne pas à pas dans la création de vos premiers contenus.'
+      'Pour démarrer, lancez le parcours de création guidé : il vous accompagne pas à pas dans la création de vos contenus de révision.'
   },
   {
     // Le bouton n'existe que sur l'accueil et seulement s'il y a une séance à réviser : sinon l'étape est ignorée.
     selector: '[data-tour="revision-launch"]',
-    title: 'Lancer ma révision',
+    title: 'Parcours de révision guidé',
     intro:
-      'Lancez les séances de révisions prévues aujourd’hui : le parcours de révision adaptative vous accompagne pas a pas dans vos révisions et s’adapte a votre progression.'
+      'Lancez les séances de révisions prévues aujourd’hui : le parcours de révision adaptative vous accompagne pas a pas dans vos révisions et s’adapte a votre progression, pour pouvoir l’utiliser vous devrais créer des contennus de révision.'
   }
 ]
 

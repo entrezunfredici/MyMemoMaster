@@ -4,7 +4,7 @@
       <button type="button" class="home__tour-btn" data-tour="guided-tour" @click="startGuidedTour">
         <span class="home__tour-icon" aria-hidden="true">🧭</span>
         <span class="home__tour-text">
-          <span class="home__tour-title">Parcours guidé</span>
+          <span class="home__tour-title">Parcours de création guidé</span>
           <span class="home__tour-subtitle">
             Créez pas à pas votre carte mentale, vos flashcards, vos exercices et planifiez vos révisions.
           </span>

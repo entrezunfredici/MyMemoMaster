@@ -289,7 +289,7 @@ const routes = [
     name: 'guided-revision-start',
     component: () => import('../pages/GuidedRevisionStartPage.vue'),
     meta: {
-      title: 'Commencer ma révision',
+      title: 'Parcours de révision guidé',
       private: true
     }
   },

@@ -37,18 +37,18 @@ describe('RevisionLaunchButton — raccourci du menu', () => {
     expect(wrapper.find('[data-testid="revision-launch"]').exists()).toBe(false)
   })
 
-  it('une séance du jour : « Commencer ma révision » ouvre l’écran de préparation', async () => {
+  it('une séance du jour : « Parcours de révision guidé » ouvre l’écran de préparation', async () => {
     const wrapper = mountButton({ todaySessions: [session()] })
     const btn = wrapper.find('[data-testid="revision-launch"]')
-    expect(btn.attributes('aria-label')).toBe('Commencer ma révision')
+    expect(btn.attributes('aria-label')).toBe('Parcours de révision guidé')
     await btn.trigger('click')
     expect(push).toHaveBeenCalledWith({ name: 'guided-revision-start', params: { sessionId: '5' } })
   })
 
-  it('un parcours ouvert : « Reprendre ma révision » rouvre ce parcours', async () => {
+  it('un parcours ouvert : « Parcours de révision guidé » rouvre ce parcours', async () => {
     const wrapper = mountButton({ openRuns: [{ runId: 12, revisionSessionId: 5 }] })
     const btn = wrapper.find('[data-testid="revision-launch"]')
-    expect(btn.attributes('aria-label')).toBe('Reprendre ma révision')
+    expect(btn.attributes('aria-label')).toBe('Parcours de révision guidé')
     await btn.trigger('click')
     expect(push).toHaveBeenCalledWith({ name: 'guided-revision', params: { runId: '12' } })
   })

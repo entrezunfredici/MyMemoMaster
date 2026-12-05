@@ -1,6 +1,6 @@
 <template>
   <div class="max-w-2xl mx-auto bg-white rounded-lg shadow-lg p-4 sm:p-8" data-testid="guided-start">
-    <h1 class="text-2xl sm:text-3xl font-bold text-heading mb-2">Commencer ma révision</h1>
+    <h1 class="text-2xl sm:text-3xl font-bold text-heading mb-2">Parcours de révision guidé</h1>
 
     <p v-if="loading" class="text-gray-500 py-8" role="status">Chargement de la séance...</p>
 

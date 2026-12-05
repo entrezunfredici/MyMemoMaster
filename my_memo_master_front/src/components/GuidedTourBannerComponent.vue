@@ -68,7 +68,7 @@ const closeRecap = () => {
 }
 
 const handleQuit = () =>
-  askConfirm('Quitter le parcours guidé', 'Quitter le parcours guidé ? Votre progression sera perdue.', () => tourStore.quit())
+  askConfirm('Quitter le parcours de création guidé', 'Quitter le parcours de création guidé ? Votre progression sera perdue.', () => tourStore.quit())
 </script>
 
 <template>
@@ -76,7 +76,7 @@ const handleQuit = () =>
     v-if="tourStore.completed"
     class="tour-banner tour-banner--recap"
     role="region"
-    aria-label="Parcours guidé terminé"
+    aria-label="Parcours de création guidé terminé"
   >
     <div class="tour-banner__info">
       <p class="tour-banner__title">🎉 Bravo, parcours terminé !</p>
@@ -107,11 +107,11 @@ const handleQuit = () =>
     v-else-if="tourStore.active && step"
     class="tour-banner"
     role="region"
-    aria-label="Parcours guidé"
+    aria-label="Parcours de création guidé"
   >
     <div class="tour-banner__info">
       <div class="tour-banner__header">
-        <span class="tour-banner__title">🧭 Parcours guidé</span>
+        <span class="tour-banner__title">🧭 Parcours de création guidé</span>
         <span class="tour-banner__counter">Étape {{ stepNumber }}/{{ totalSteps }}</span>
         <div class="tour-banner__dots" aria-hidden="true">
           <span
@@ -154,8 +154,8 @@ const handleQuit = () =>
       <button
         type="button"
         class="tour-banner__close"
-        aria-label="Quitter le parcours guidé"
-        title="Quitter le parcours guidé"
+        aria-label="Quitter le parcours de création guidé"
+        title="Quitter le parcours de création guidé"
         @click="handleQuit"
       >
         &times;
