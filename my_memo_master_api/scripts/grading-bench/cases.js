@@ -136,5 +136,50 @@ module.exports = [
       { text: "l'énergie ne peut être ni créée ni détruite", ...FAUX, note: 'premier principe' },
       { text: "l'entropie diminue toujours", ...FAUX }
     ]
+  },
+  // Mécanique newtonienne (retours de tests manuels, 2026-12-05) : la note doit suivre le raisonnement, pas la présence
+  // de mots-clés ; une définition standard équivalente ne doit pas être pénalisée pour une formulation plus précise.
+  {
+    question: "Qu'est-ce qu'un référentiel ?",
+    refs: [
+      "Un référentiel est un solide de référence auquel on associe un repère d'espace et un repère de temps (temps absolu en mécanique newtonienne).",
+      "Un référentiel est un objet de référence muni d'un repère d'espace et d'une horloge, par rapport auquel on décrit un mouvement."
+    ],
+    answers: [
+      { text: "un objet de référence, un repère d'espace et une horloge", ...OK, note: 'définition standard, jugée trop sévèrement (60 %) en test manuel' },
+      { text: "un solide de référence avec un repère d'espace et une horloge pour mesurer le temps", ...OK },
+      { text: "le point de vue par rapport auquel on décrit un mouvement : un corps de référence, des axes et une horloge", ...OK },
+      { text: "un repère d'espace", min: 0.2, max: 0.6, note: "il manque l'objet de référence et le temps" },
+      { text: "un système de coordonnées qui ne bouge jamais", ...PARTIEL, note: 'idée de repère, mais pas de temps et affirmation fausse (le référentiel peut être en mouvement)' },
+      { text: "l'ensemble des forces qui s'exercent sur un corps", ...FAUX }
+    ]
+  },
+  {
+    question: "Pourquoi un palet qui glisse sur une glace très lisse continue-t-il d'avancer sans être poussé ?",
+    refs: [
+      "Principe d'inertie : si la somme des forces qui s'exercent sur lui est nulle, un corps conserve un mouvement rectiligne uniforme.",
+      "Rien ne le freine : en l'absence de force (ou si leur somme est nulle), sa vitesse ne change pas et il garde un mouvement rectiligne uniforme."
+    ],
+    answers: [
+      { text: "il n'y a presque aucune force qui le freine, donc sa vitesse ne change pas et il continue en ligne droite à vitesse constante", ...OK, note: 'raisonnement juste, mots-clés absents' },
+      { text: "les forces se compensent, donc son mouvement reste rectiligne uniforme", ...OK },
+      { text: "principe d'inertie", min: 0.2, max: 0.6, note: 'nom du principe, sans le raisonnement' },
+      { text: "inertie, force, vitesse, mouvement rectiligne", min: 0, max: 0.4, note: 'mots-clés alignés, aucun raisonnement' },
+      { text: "à cause de l'inertie : la force de poussée initiale continue d'agir sur lui tant qu'il avance", min: 0, max: 0.4, note: 'bon mot-clé, raisonnement faux (théorie de l’impetus)' },
+      { text: "parce que la glace le tire vers l'avant", ...FAUX }
+    ]
+  },
+  {
+    question: "Que dit le principe fondamental de la dynamique ?",
+    refs: [
+      "La somme des forces appliquées à un système est égale au produit de sa masse par son accélération : ΣF = m·a.",
+      "L'accélération d'un système est proportionnelle à la somme des forces qui s'exercent sur lui et inversement proportionnelle à sa masse."
+    ],
+    answers: [
+      { text: 'ΣF = m·a', ...OK },
+      { text: "plus la force résultante est grande, plus l'accélération est grande ; plus la masse est grande, plus elle est faible", ...OK, note: 'sens correct, sans formule' },
+      { text: 'la force est égale à la masse fois la vitesse', ...FAUX, note: 'mots-clés présents, relation fausse' },
+      { text: 'force, masse, accélération', min: 0, max: 0.4, note: 'mots-clés seuls, aucune relation' }
+    ]
   }
 ]

@@ -2,7 +2,7 @@
 // Banc de correction (Mistral). Appelle la VRAIE API (clé MISTRAL_API_KEY du .env racine) sur
 // scripts/grading-bench/cases.js et vérifie que chaque note tombe dans la plage attendue.
 // Hors suite Jest (API payante) ; à rejouer après toute modification du prompt de correction :
-//   node scripts/quality-check-grading.js [--runs 2]
+//   node scripts/quality-check-grading.js [--runs 2] [--from 8]   (--from N : ne rejoue que les cas d'indice >= N)
 // Appelle callJudge directement : contourne le cache Redis, donc mesure le prompt, pas le cache.
 
 require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') })
@@ -12,6 +12,9 @@ const cases = require('./grading-bench/cases')
 
 const runsArg = process.argv.indexOf('--runs')
 const RUNS = runsArg > -1 ? parseInt(process.argv[runsArg + 1], 10) || 1 : 1
+
+const fromArg = process.argv.indexOf('--from')
+const FROM = fromArg > -1 ? parseInt(process.argv[fromArg + 1], 10) || 0 : 0
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -29,7 +32,7 @@ async function judge(question, refs, text) {
 
 async function main() {
   const rows = []
-  for (const c of cases) {
+  for (const c of cases.slice(FROM)) {
     for (const a of c.answers) {
       for (let run = 1; run <= RUNS; run++) {
         const verdict = await judge(c.question, c.refs, a.text)

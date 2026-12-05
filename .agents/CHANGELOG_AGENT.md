@@ -14500,3 +14500,10 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Vérifié** : API 159 suites / 3 424 tests verts, ESLint propre. Rien lancé côté CI (workflows non exécutés), pas de test du refus de push par la protection.
 **Non fait** : fermeture des alertes CodeQL jugées faux positifs (19 `log-injection` couvertes par `helpers/logger.js`, 3 `user-controlled-bypass`, 1 `missing-rate-limiting` du health) — le classifieur de permissions l'a refusée, à faire par l'utilisateur ; `untrusted-checkout` de `cd.yml` ; variable de dépôt `A11Y_BASE_URLS` ; revue visuelle des bordures et test au lecteur d'écran ; branches anciennes non supprimées.
 
+
+## [2026-12-05] [IMP] Correcteur Mistral : raisonnement plutôt que mots-clés, définitions équivalentes acceptées
+
+**Fichiers** : `services/MistralGrading.service.js` (3 consignes de prompt, plafond « terme distinctif » restreint) ; `scripts/grading-bench/cases.js` (+3 cas de mécanique newtonienne, 16 réponses : référentiel, principe d'inertie, principe fondamental de la dynamique) ; `scripts/quality-check-grading.js` (option `--from N`).
+**Résultat mesuré** (API Mistral réelle) : nouveaux cas 3/32 échecs → 0/32 ; banc total 131/146 → 129 puis 131/146, soit stable. Tests Jest liés au correcteur : 195 verts ; ESLint propre.
+**Non traité** : Q15 (référence d'une carte sur Aristote qui exige les référentiels galiléens) est un défaut de génération de carte, non reproduit sur un extrait équivalent : il faut le texte source exact. Les écarts anciens du banc (par mole, « poids du volume », « ou »/« et ») subsistent. Clé de cache `helpers/mistralGradingCache.js` passée de `v5` à `v6` : sans cela, les anciennes notes auraient été resservies 7 jours (la clé ne dépend pas du texte du prompt). Penser à la changer à chaque modification du prompt de correction.
+
