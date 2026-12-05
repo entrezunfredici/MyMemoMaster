@@ -14444,3 +14444,42 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Audit RGAA** : le nouveau signe de vie du parcours partait aussi dans l'audit simulé (qui répond `{ data: [] }` aux routes inconnues) et `stores/guidedRevision.js#heartbeat` remplaçait le parcours par cette réponse : 5 tests rouges en CI. Corrigé : le store n'applique une réponse que si c'est la vue du même parcours (test +1) ; la maquette déclare la route `heartbeat`. `npm run test:a11y` : 93 réussis, 0 échec.
 
 **Dette** : `.env.ci` garde des valeurs factices de 6 caractères (SMTP, Cloudflare) sans effet ; `JWT`/S3 hors périmètre ; rôle admin local soumis à la 2FA (voir E2E).
+
+
+## [2026-12-05] [ADD] Tests de `StudyPlanner.service` (dette : services API sans test)
+
+**Constat** : l'audit de dette repérait 15 services sans test, par nom de fichier. Vérification : `AdaptiveRevision`, `Badge`, `ContentReport`, `Holiday`, `HolidaySchedule`, `DailyChallenge`, `SubjectLevel`, `GamificationProfile`, `StreakReminder`, `UserActivityDay` sont couverts par des tests `test/bdd/` (fichiers nommés autrement) ; `TestResult.service` (51 lignes) l'est via `exercise.session`. Le vrai trou était `StudyPlanner.service` (356 lignes, proposition de séances).
+
+**Fichier créé** : `my_memo_master_api/test/bdd/studyPlanner.test.js` (29 tests, SQLite en mémoire, couches réelles ; seul `DeadlineService.findAll` est simulé) : disponibilités (défauts, copie, dédoublonnage/tri, mise à jour sans doublon), maîtrise, rythme observé (défaut, moyenne, bornes 5–120 s), propositions (cas nominal, durée, max par jour, jours disponibles, créneau sans place, heure avancée, séance planifiée à venir/manquée, rythme minimal, cartes « regroupées » vs « sans créneau », priorité d'examen, échéances inaccessibles, aucune écriture en base, tri, isolation entre utilisateurs).
+
+**Hypothèses** : date de référence fixe (lundi 2026-12-07). **Dette restante** : `_findCourses` (cours de groupe qui occupent des créneaux) non couvert ; `time.service`, `KpiAlertSettings.service` sans test dédié.
+
+
+## [2026-12-05] [ADD] Tests des trois reliquats + [FIX] 3 alertes `npm audit` de l'API
+
+**Tests ajoutés** : `studyPlanner.test.js` +4 tests sur `_findCourses` (cours du groupe, groupe non membre, hors fenêtre, plage entièrement occupée) → 33 ; `test/services/time.service.test.js` (7 : 5 unités, immutabilité, zéro, négatif, unité inconnue/absente) ; `test/bdd/kpiAlertSettings.test.js` (8 : défauts, idempotence, liste blanche, `false` appliqué, isolation entre utilisateurs). Dette « services sans test » soldée.
+
+**Sécurité** : `package.json` (API) gagne `overrides.swagger-jsdoc.glob = 15.0.0` ; `package-lock.json` mis à jour. `npm audit --omit=dev` : 3 modérées → **0**. Voir DECISIONS (2026-12-05). Suite API : 158 suites / 3 410 tests verts, ESLint propre.
+
+**Dette** : `npm audit` (dev inclus) non repris ; override à retirer quand `swagger-jsdoc` corrigera `glob` lui-même.
+
+
+## [2026-12-05] [IMP] C-07.01 — Règle du « travail réel » : le créneau n'est validé que si le parcours est réellement terminé
+
+**Décision produit** (voir DECISIONS) : plus d'activité minimale ; toutes les cartes proposées validées (réponse ou « je ne sais pas ») + tous les exercices proposés terminés + bilan atteint.
+
+**API** : `services/AdaptiveRevision.service.js` (`_slotRequirements`, `_closure` → `outcome` `completed` seulement si tout est fait, + `requirements` dans la vue et le bilan) ; `validators/LeitnerCard.validators.js` (réponse vide acceptée avec `runId`, refusée en mode libre ; non-chaîne toujours refusée) ; `services/LeitnerCard.service.js` (réponse vide : carte ratée, **aucun appel Mistral**, tentative fiable).
+**Front** : `FlashcardsSessionPage.vue` (en parcours, bouton actif et libellé « Je ne sais pas » tant que le champ est vide), `adaptiveRevisionMessages.js#remainingWorkMessage`, `GuidedRevisionPage.vue` (ligne « il restait : … » si le créneau n'est pas validé).
+**Tests** : API 158 suites / 3 417 tests verts (anciens tests réécrits pour la nouvelle règle : partial ≠ validé ; +7 : petit système de 3 cartes, bloc passé, validation vide, mode libre inchangé…) ; front 3 324 verts ; ESLint propres. `docs` : spec §10.4 mise à jour.
+**Non vérifié** : E2E Playwright non relancés (pile Docker absente) ; le scénario nominal répond à toutes les cartes puis atteint le bilan, il doit rester vert. Journal de la tâche Odoo 1476 non mis à jour.
+**Dette** : seuils du §5 (maîtrise, rappel, durées) toujours à valider (points 3 à 7 de la liste produit) ; le cas « clôture avant que l'exercice soit proposé » est à revoir après le pilote.
+
+**Confirmation produit (2026-12-05, même session)** : un exercice n'est exigé que s'il a été proposé à l'étudiant (aucun changement de code) ; les seuils du §5 de la spec (maîtrise 40/70/85 %, rappel 70/85 %, 5 réponses fiables, un cycle de remédiation, durées) sont conservés tels quels, à réviser après le pilote. **C-07.01 : validé.** Reste C-07.09 (pilote avec des étudiants).
+
+
+## [2026-12-05] [ADD] C-07.09 — Protocole de pilote de la révision guidée (document, aucun code)
+
+**Fichier créé** : `docs/PROTOCOLE_PILOTE_ARE.md` — objectifs (5 questions, pas de preuve d'effet), profil et nombre de volontaires (3 à 8), recrutement (3 modèles de messages, règles pour obtenir des réponses), checklist avant séance, script de 30 minutes, grille d'observation et 3 cas à tester exprès, questionnaire (8 échelles + 5 questions ouvertes), 6 requêtes SQL de mesure (parcours, activités passées, points d'arrêt, réussite, cartes revues plusieurs fois), suivi à J+7, tableau de décision, livrables.
+**Vérifié** : les 6 requêtes ont été exécutées sur une base SQLite en mémoire remplie de données d'essai (résultats cohérents) ; **non exécutées sur PostgreSQL** (syntaxe volontairement portable).
+**Limite connue** : une carte validée avec « Je ne sais pas » est enregistrée comme réponse fausse, sans marqueur distinct dans `LeitnerAttempt` ; à revoir après le pilote si le besoin se confirme.
+**Reste (C-07.09)** : trouver les volontaires et mener le pilote (action humaine).

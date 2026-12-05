@@ -127,9 +127,9 @@
             <Button
               class="w-full"
               :callback="handleValidation"
-              :disabled="!userAnswer || submitting"
+              :disabled="(!userAnswer && !isGuided) || submitting"
             >
-              {{ submitting ? 'Correction en cours...' : 'Valider' }}
+              {{ submitting ? 'Correction en cours...' : validateLabel }}
             </Button>
           </div>
         </div>
@@ -339,6 +339,10 @@ function mcqOptClass(oiStr, opt) {
   if (userAnswer.value === oiStr) return 'border-red-400 bg-red-50'
   return 'border-gray'
 }
+
+// Parcours guidé : l'étudiant qui ne sait pas peut valider sans réponse (la carte compte comme traitée et ratée) ;
+// le libellé le dit clairement. Mode libre : une réponse reste obligatoire.
+const validateLabel = computed(() => (isGuided.value && !userAnswer.value ? 'Je ne sais pas' : 'Valider'))
 
 const handleValidation = async () => {
   submitting.value = true

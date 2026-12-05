@@ -46,6 +46,22 @@ export function reasonMessage(reasonCode) {
   return REASON_MESSAGES[reasonCode] || ''
 }
 
+/**
+ * Ce qu'il restait à faire pour valider la séance (cartes non validées, exercices non terminés), en une phrase.
+ *
+ * @param {{cardsRequired?: number, cardsAnswered?: number, exercisesRequired?: number, exercisesDone?: number}|null} requirements
+ * @returns {string} Phrase, ou '' si rien ne manquait
+ */
+export function remainingWorkMessage(requirements) {
+  if (!requirements) return ''
+  const cards = Math.max(0, (requirements.cardsRequired ?? 0) - (requirements.cardsAnswered ?? 0))
+  const exercises = Math.max(0, (requirements.exercisesRequired ?? 0) - (requirements.exercisesDone ?? 0))
+  const parts = []
+  if (cards > 0) parts.push(`${cards} carte${cards > 1 ? 's' : ''} à valider`)
+  if (exercises > 0) parts.push(`${exercises} exercice${exercises > 1 ? 's' : ''} à terminer`)
+  return parts.length ? `Pour valider la séance, il restait : ${parts.join(' et ')}.` : ''
+}
+
 /** @param {string|null} outcome - Issue du parcours @returns {string} Phrase de conclusion, ou '' si inconnue */
 export function outcomeMessage(outcome) {
   return OUTCOME_MESSAGES[outcome] || ''

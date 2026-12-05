@@ -177,7 +177,14 @@ class LeitnerCardService {
       if (correctResponses.length === 0) return null
 
       const correctAnswers = correctResponses.map((r) => r.content)
-      gradeResult = await mistralGradingService.grade(correctAnswers, studentAnswer, question?.statement, { userId })
+      if (String(studentAnswer ?? '').trim() === '') {
+        // CHOIX: validation sans réponse (« je ne sais pas ») : ratée d'office, sans appel à l'IA ni quota consommé.
+        // RAISON: l'étudiant qui ne sait pas doit pouvoir valider la carte pour avancer ; c'est un échec fiable,
+        // pas une panne (le validateur ne l'autorise que dans un parcours adaptatif).
+        gradeResult = { is_correct: false, score: 0, explanation: null, decision_zone: null }
+      } else {
+        gradeResult = await mistralGradingService.grade(correctAnswers, studentAnswer, question?.statement, { userId })
+      }
       gradeResult.correction = correctAnswers.join(' / ')
       isCorrect = gradeResult.is_correct
     }

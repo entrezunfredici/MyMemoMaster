@@ -3,6 +3,7 @@ import {
   activityLabel,
   reasonMessage,
   outcomeMessage,
+  remainingWorkMessage,
   formatRemaining,
   estimatedMinutes,
   endReasonFor,
@@ -59,6 +60,27 @@ describe('outcomeMessage', () => {
   it('outcomeMessage - issue absente ou inconnue - chaîne vide', () => {
     expect(outcomeMessage(null)).toBe('')
     expect(outcomeMessage('x')).toBe('')
+  })
+})
+
+describe('remainingWorkMessage', () => {
+  it('cartes et exercices restants - les nomme, accord au pluriel', () => {
+    expect(remainingWorkMessage({ cardsRequired: 6, cardsAnswered: 2, exercisesRequired: 1, exercisesDone: 0 })).toBe(
+      'Pour valider la séance, il restait : 4 cartes à valider et 1 exercice à terminer.'
+    )
+    expect(remainingWorkMessage({ cardsRequired: 3, cardsAnswered: 2, exercisesRequired: 0, exercisesDone: 0 })).toBe(
+      'Pour valider la séance, il restait : 1 carte à valider.'
+    )
+  })
+
+  it('rien ne manque, valeurs absentes ou parcours sans exigence - chaîne vide', () => {
+    expect(remainingWorkMessage({ cardsRequired: 3, cardsAnswered: 3, exercisesRequired: 1, exercisesDone: 1 })).toBe('')
+    expect(remainingWorkMessage({})).toBe('')
+    expect(remainingWorkMessage(null)).toBe('')
+  })
+
+  it('compteurs incohérents (plus de réponses que d’exigences) - jamais de nombre négatif', () => {
+    expect(remainingWorkMessage({ cardsRequired: 2, cardsAnswered: 5 })).toBe('')
   })
 })
 

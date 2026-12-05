@@ -332,13 +332,14 @@ describe('API — parcours de révision adaptative', () => {
       expect((await post(userA.userId, started.runId, 'finish')).body).toEqual(first.body)
     })
 
-    it('finish - avec du travail - répond l issue et valide le créneau d origine ; sans travail - ne le valide pas', async () => {
+    it('finish - avec du travail partiel - répond l issue sans valider le créneau d origine ; sans travail - non plus', async () => {
       const worked = await createSession()
       const { body: startedWorked } = await start(userA.userId, { revisionSessionId: worked.id })
       await answer(startedWorked.runId, [true, false])
       const done = await post(userA.userId, startedWorked.runId, 'finish')
-      expect(done.body).toMatchObject({ status: 'completed', outcome: 'partial', workDone: true, slotValidated: true })
-      expect((await RevisionSession.findByPk(worked.id)).isDone).toBe(true)
+      expect(done.body).toMatchObject({ status: 'completed', outcome: 'partial', workDone: true, slotValidated: false })
+      expect(done.body.requirements).toMatchObject({ cardsAnswered: 2 })
+      expect((await RevisionSession.findByPk(worked.id)).isDone).toBe(false)
 
       const idle = await createSession()
       const { body: startedIdle } = await start(userA.userId, { revisionSessionId: idle.id })
@@ -461,6 +462,52 @@ describe('API — parcours de révision adaptative', () => {
       )
       const done = await request(app).post(`${API}/${started.runId}/steps/${started.nextActivity.stepId}/events`).set(auth(userA.userId)).send({ event: 'complete' })
       expect(done.body.nextActivity).toMatchObject({ type: 'REMEDIATION', parameters: { severity: 'high' } })
+    })
+
+    it('validation sans réponse (« je ne sais pas ») - 200, carte ratée et journalisée, aucune correction IA', async () => {
+      const started = await startLeitnerStep()
+      gradingService.grade.mockClear()
+      for (const blank of ['', '   ']) {
+        const response = await request(app)
+          .post(RESPONSE_URL)
+          .set(auth(userA.userId))
+          .send({ cardId: cards[blank === '' ? 0 : 1].idCard, studentAnswer: blank, runId: started.runId })
+        expect(response.status).toBe(200)
+        expect(response.body).toMatchObject({ success: false, score: 0 })
+        expect(response.body.correction).toBeTruthy()
+      }
+      expect(gradingService.grade).not.toHaveBeenCalled()
+      const rows = await LeitnerAttempt.findAll({ where: { runId: started.runId }, order: [['id', 'ASC']], raw: true })
+      expect(rows.map((r) => [r.idCard, Boolean(r.isCorrect), Boolean(r.isReliable)])).toEqual([
+        [cards[0].idCard, false, true],
+        [cards[1].idCard, false, true]
+      ])
+      expect((await LeitnerCard.findByPk(cards[0].idCard)).review_count).toBe(1)
+    })
+
+    it('toutes les cartes du bloc validées sans réponse - comptées comme traitées dans les conditions du créneau', async () => {
+      const started = await startLeitnerStep()
+      for (const card of cards) {
+        const response = await request(app).post(RESPONSE_URL).set(auth(userA.userId)).send({ cardId: card.idCard, studentAnswer: '', runId: started.runId })
+        expect(response.status).toBe(200)
+      }
+      const finished = await request(app).post(`${API}/${started.runId}/finish`).set(auth(userA.userId)).send({})
+      expect(finished.body.requirements).toMatchObject({ cardsRequired: cards.length, cardsAnswered: cards.length })
+    })
+
+    it('réponse vide sans runId (mode libre) - toujours refusée en 400', async () => {
+      const response = await request(app).post(RESPONSE_URL).set(auth(userA.userId)).send({ cardId: cards[0].idCard, studentAnswer: '  ' })
+      expect(response.status).toBe(400)
+      expect(await LeitnerAttempt.count()).toBe(0)
+    })
+
+    it('réponse absente ou non textuelle, même avec runId - 400', async () => {
+      const started = await startLeitnerStep()
+      for (const body of [{}, { studentAnswer: null }, { studentAnswer: 12 }]) {
+        const response = await request(app).post(RESPONSE_URL).set(auth(userA.userId)).send({ cardId: cards[0].idCard, runId: started.runId, ...body })
+        expect(response.status).toBe(400)
+      }
+      expect(await LeitnerAttempt.count()).toBe(0)
     })
 
     it('sans runId - comportement historique : la carte progresse, rien n\'est journalisé', async () => {

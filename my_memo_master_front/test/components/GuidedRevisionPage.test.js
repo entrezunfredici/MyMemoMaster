@@ -288,6 +288,27 @@ describe('GuidedRevisionPage', () => {
       expect(push).toHaveBeenCalledWith({ name: 'todo' })
     })
 
+    it('parcours clôturé avec du travail restant - dit ce qu’il manquait pour valider la séance', async () => {
+      const requirements = { cardsRequired: 6, cardsAnswered: 2, exercisesRequired: 1, exercisesDone: 0 }
+      const wrapper = await mountPage(
+        view({ status: 'completed', outcome: 'partial', nextActivity: null, requirements }),
+        summary({ status: 'completed', outcome: 'partial', slotValidated: false, requirements })
+      )
+      expect(wrapper.find('[data-testid="guided-slot-validated"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="guided-slot-remaining"]').text()).toBe(
+        'Pour valider la séance, il restait : 4 cartes à valider et 1 exercice à terminer.'
+      )
+    })
+
+    it('parcours terminé et validé - n’affiche pas de travail restant', async () => {
+      const requirements = { cardsRequired: 6, cardsAnswered: 6, exercisesRequired: 0, exercisesDone: 0 }
+      const wrapper = await mountPage(
+        view({ status: 'completed', outcome: 'completed', nextActivity: null, requirements }),
+        summary({ status: 'completed', outcome: 'completed', slotValidated: true, requirements })
+      )
+      expect(wrapper.find('[data-testid="guided-slot-remaining"]').exists()).toBe(false)
+    })
+
     it('parcours terminé sans validation du créneau - n’affirme pas qu’il est validé', async () => {
       const wrapper = await mountPage(view({ status: 'completed', outcome: 'no_work', nextActivity: null }), summary({ status: 'completed', outcome: 'no_work', slotValidated: false, workDone: false }))
       expect(wrapper.find('[data-testid="guided-slot-validated"]').exists()).toBe(false)

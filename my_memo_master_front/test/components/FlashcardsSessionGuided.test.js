@@ -147,6 +147,33 @@ describe('FlashcardsSessionPage — parcours de révision adaptative', () => {
       expect(useLeitnerCardStore().submitResponse).toHaveBeenCalledWith(3, 'Paris', 12)
     })
 
+    it('parcours guidé - « Je ne sais pas » : validation possible sans réponse, envoyée vide avec le runId', async () => {
+      const wrapper = mountSession()
+      await flushPromises()
+      const cardStore = useLeitnerCardStore()
+      cardStore.submitResponse.mockImplementation(async () => {
+        cardStore.lastCorrection = { success: false, score: 0, correction: 'Paris', explanation: '', decision_zone: null }
+        return true
+      })
+
+      const button = wrapper.findAll('button').find((b) => b.text() === 'Je ne sais pas')
+      expect(button).toBeDefined()
+      expect(button.attributes('disabled')).toBeUndefined()
+      await button.trigger('click')
+      await flushPromises()
+
+      expect(cardStore.submitResponse).toHaveBeenCalledWith(expect.any(Number), '', 12)
+      expect(wrapper.text()).toContain('Continuer')
+    })
+
+    it('parcours guidé - dès qu’une réponse est saisie, le bouton redevient « Valider »', async () => {
+      const wrapper = mountSession()
+      await flushPromises()
+      await wrapper.find('textarea').setValue('Paris')
+      expect(wrapper.findAll('button').some((b) => b.text() === 'Valider')).toBe(true)
+      expect(wrapper.findAll('button').some((b) => b.text() === 'Je ne sais pas')).toBe(false)
+    })
+
     it('mode libre - la réponse part sans runId (appel historique)', async () => {
       state.route = reactive({ params: { systemId: '1' }, query: {} })
       const wrapper = mountSession()

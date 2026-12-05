@@ -401,14 +401,16 @@ class AdaptiveRevisionService {
       if (event === RUN_EVENT.FINISH && current && current.activityType === ACTIVITY.SUMMARY && current.status === STEP_STATUS.OFFERED) {
         stepOps.push([current, { status: STEP_STATUS.COMPLETED, startedAt: now, endedAt: now }])
       }
-      // CHOIX: le serveur vérifie lui-même qu'un travail a eu lieu, sans se fier au motif envoyé par le client
-      // RAISON: un client ne doit pas pouvoir valider un créneau sans avoir rien fait (spec §10.4) ; `no_activity`
+      // CHOIX: le créneau n'est validé que si le parcours est réellement terminé (DECISIONS.md 2026-12-05) : bilan
+      // atteint, toutes les cartes proposées validées (réponse ou « je ne sais pas »), tous les exercices proposés
+      // terminés. Le serveur le vérifie lui-même, sans se fier au motif envoyé par le client.
+      // RAISON: un seuil fixe (cartes, durée) est faux pour un système de 3 cartes comme pour un de 80 ; `no_activity`
       // reste un moyen explicite de clôturer sans valider.
       validateSlot =
         event === RUN_EVENT.FINISH &&
         endReason !== 'no_activity' &&
         Boolean(run.revisionSessionId) &&
-        (await this._hasWorkDone(run, steps))
+        (await this._slotRequirements(run, steps, current)).complete
     }
 
     await instance.transaction(async (transaction) => {
@@ -439,16 +441,56 @@ class AdaptiveRevisionService {
     return attemptedCardIds.length > 0
   }
 
+  // Conditions de validation du créneau planifié (règle du produit, 2026-12-05) :
+  //   - le moteur est arrivé au bilan : il n'a plus rien à proposer ;
+  //   - chaque carte proposée dans un bloc Leitner ou un rappel ciblé a été validée par l'étudiant (réponse, ou « je ne
+  //     sais pas » : une tentative est journalisée dans les deux cas) ;
+  //   - chaque exercice proposé est terminé, son résultat enregistré ;
+  //   - un travail réel a eu lieu.
+  // Une étape invalidée (ressource supprimée, accès révoqué : `failed`) n'est pas exigée. Une étape passée (`skipped`)
+  // reste exigée : passer un bloc entier n'est pas l'avoir fait. La carte mentale n'est jamais exigée.
+  // `current` : étape courante, lue avant sa mise à jour de clôture.
+  async _slotRequirements(run, steps, current = null) {
+    const plain = (step) => (typeof step.get === 'function' ? step.get({ plain: true }) : step)
+    const rows = steps.map(plain)
+    const last = current ? plain(current) : rows[rows.length - 1]
+    const atSummary = Boolean(last) && last.activityType === ACTIVITY.SUMMARY
+    const required = rows.filter((st) => st.status !== STEP_STATUS.FAILED)
+
+    const requiredCards = new Set()
+    required
+      .filter((st) => [ACTIVITY.LEITNER, ACTIVITY.TARGETED_RECALL].includes(st.activityType))
+      .forEach((st) => ((st.parameters && st.parameters.cardIds) || []).forEach((id) => requiredCards.add(id)))
+    const { attemptedCardIds } = await leitnerAttemptService.getRunAttempts(run.id, run.userId)
+    const answered = new Set(attemptedCardIds)
+    const cardsAnswered = [...requiredCards].filter((id) => answered.has(id)).length
+
+    const exercises = required.filter((st) => st.activityType === ACTIVITY.EXERCISE)
+    const exercisesDone = exercises.filter((st) => st.status === STEP_STATUS.COMPLETED).length
+
+    const workDone = await this._hasWorkDone(run, rows)
+    const complete =
+      atSummary && workDone && cardsAnswered === requiredCards.size && exercisesDone === exercises.length
+    return {
+      complete,
+      cardsRequired: requiredCards.size,
+      cardsAnswered,
+      exercisesRequired: exercises.length,
+      exercisesDone
+    }
+  }
+
   // Issue d'un parcours terminé, pour distinguer l'effort accompli de la réussite et ne jamais confondre une séance
   // complète avec la maîtrise du chapitre :
-  //   completed          travail réel, le moteur n'avait plus rien d'utile à proposer (bilan atteint)
-  //   partial            travail réel, mais clôturé avant la fin des activités proposées
+  //   completed          travail réel, bilan atteint, toutes les cartes et tous les exercices proposés faits
+  //   partial            travail réel, mais clôturé avant la fin des activités proposées (ou en en laissant)
   //   no_activity_needed aucune activité prioritaire à proposer (rien de dû, rien d'utile)
   //   no_work            clôturé sans aucun travail effectué
   //   abandoned          abandonné (les résultats déjà enregistrés sont conservés)
   // `null` tant que le parcours est actif ou en pause. `slotValidated` : le créneau d'origine est marqué fait.
   async _closure(run, steps) {
     const workDone = await this._hasWorkDone(run, steps)
+    const requirements = await this._slotRequirements(run, steps)
     const terminal = [RUN_STATUS.COMPLETED, RUN_STATUS.ABANDONED].includes(run.status)
     let outcome = null
     if (run.status === RUN_STATUS.ABANDONED) {
@@ -456,11 +498,13 @@ class AdaptiveRevisionService {
     } else if (terminal) {
       const last = steps[steps.length - 1]
       const atSummary = Boolean(last) && last.activityType === ACTIVITY.SUMMARY
-      if (workDone) outcome = atSummary ? 'completed' : 'partial'
+      if (workDone) outcome = requirements.complete ? 'completed' : 'partial'
       else outcome = atSummary && last.reasonCode === 'NO_PRIORITY_ACTIVITY' ? 'no_activity_needed' : 'no_work'
     }
     const slot = run.revisionSessionId ? await RevisionSession.findByPk(run.revisionSessionId) : null
-    return { outcome, workDone, slotValidated: Boolean(slot && slot.isDone) }
+    const progress = { ...requirements }
+    delete progress.complete // `outcome` et `slotValidated` portent déjà ce verdict
+    return { outcome, workDone, slotValidated: Boolean(slot && slot.isDone), requirements: progress }
   }
 
   // Mise à jour conditionnelle : une requête concurrente a déjà modifié le parcours si 0 ligne est touchée.

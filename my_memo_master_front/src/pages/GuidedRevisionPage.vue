@@ -58,6 +58,9 @@
         <p v-if="isTerminal && summary.slotValidated" class="mb-5 text-green-700 font-semibold" data-testid="guided-slot-validated">
           Votre séance est validée dans votre calendrier.
         </p>
+        <p v-else-if="isTerminal && remainingWork" class="mb-5 text-gray-700" data-testid="guided-slot-remaining">
+          {{ remainingWork }}
+        </p>
       </template>
 
       <div class="flex flex-wrap gap-3">
@@ -125,6 +128,7 @@ import {
   activityLabel,
   reasonMessage,
   outcomeMessage,
+  remainingWorkMessage,
   formatRemaining,
   estimatedMinutes,
   endReasonFor,
@@ -162,6 +166,7 @@ const summaryMessage = computed(() => {
   if (isTerminal.value) return outcomeMessage(store.run?.outcome ?? summary.value?.outcome) || 'Parcours terminé.'
   return reasonMessage(current.value?.reasonCode) || 'Vous avez fait le tour de ce qui était utile pour cette séance.'
 })
+const remainingWork = computed(() => remainingWorkMessage(store.run?.requirements ?? summary.value?.requirements))
 const activeTime = computed(() => formatDuration(summary.value?.effort.activeSeconds) || 'moins d’une minute')
 const skippedLabels = computed(() => (summary.value?.skippedActivities ?? []).map(activityLabel).join(', '))
 // La maîtrise M ne compte que les cartes des boîtes 4 et 5 : elle bouge par paliers. On l'explique, et on

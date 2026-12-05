@@ -537,6 +537,12 @@ describe('Parcours de révision adaptative (base réelle)', () => {
       await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
       await answer(started.runId, flags)
     }
+    const ALL_RIGHT = [true, true, true, true, true, true]
+    // Bloc Leitner entièrement validé puis bilan atteint : le parcours est réellement terminé.
+    const playWholeBlock = async (started, flags = ALL_RIGHT) => {
+      await playBlock(started, flags)
+      return service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'complete' })
+    }
 
     it('démarrer ou avancer dans un parcours - ne valide jamais le créneau', async () => {
       const { session, started } = await startRun()
@@ -549,18 +555,53 @@ describe('Parcours de révision adaptative (base réelle)', () => {
     it('finishRun - travail Leitner réel - valide le créneau d\'origine par identifiant, pas les autres créneaux du système', async () => {
       const { session, started } = await startRun()
       const sibling = await createSession({ date: today(), name: 'Autre créneau, même système' })
-      await playBlock(started, [true, false])
+      await playWholeBlock(started)
 
       const finished = await service.finishRun(started.runId, userA.userId)
 
-      expect(finished).toMatchObject({ status: 'completed', workDone: true, slotValidated: true })
+      expect(finished).toMatchObject({ status: 'completed', outcome: 'completed', workDone: true, slotValidated: true })
       expect(await slotDone(session.id)).toBe(true)
       expect(await slotDone(sibling.id)).toBe(false)
     })
 
+    it('finishRun - quelques cartes seulement validées - ne valide pas le créneau, indique ce qui reste', async () => {
+      const { session, started } = await startRun()
+      await playBlock(started, [true, false])
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: false })
+      expect(finished.requirements).toMatchObject({ cardsRequired: 6, cardsAnswered: 2, exercisesRequired: 0 })
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('finishRun - bloc Leitner passé sans répondre - ne valide pas le créneau', async () => {
+      const { session, started } = await startRun()
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'skip' })
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished.slotValidated).toBe(false)
+      expect(await slotDone(session.id)).toBe(false)
+    })
+
+    it('finishRun - un système de 3 cartes se termine avec 3 cartes, sans seuil fixe', async () => {
+      const small = await LeitnerSystem.create({ name: 'Petit', idUser: userA.userId, subjectId: subject.subjectId })
+      const box = await LeitnerBox.create({ level: 1, intervall: 86400, color: 1, idSystem: small.idSystem })
+      const smallCards = []
+      for (let i = 0; i < 3; i += 1) {
+        smallCards.push(await LeitnerCard.create({ idQuestion: cards[0].idQuestion, idBox: box.idBox, fifo: true, next_review_at: null }))
+      }
+      const { session, started } = await startRun({ idSystem: small.idSystem })
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
+      for (const card of smallCards) {
+        await attemptService.recordAttempt({ userId: userA.userId, idCard: card.idCard, idSystem: small.idSystem, runId: started.runId, isCorrect: false, isReliable: true })
+      }
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'complete' })
+      const finished = await service.finishRun(started.runId, userA.userId)
+      expect(finished).toMatchObject({ outcome: 'completed', slotValidated: true })
+      expect(await slotDone(session.id)).toBe(true)
+    })
+
     it('finishRun - rejoué - ne revalide rien et retourne le même état', async () => {
       const { session, started } = await startRun()
-      await playBlock(started, [true])
+      await playWholeBlock(started)
       const first = await service.finishRun(started.runId, userA.userId)
       await RevisionSession.update({ isDone: false }, { where: { id: session.id } }) // l'étudiant décoche le créneau
       expect(await service.finishRun(started.runId, userA.userId)).toMatchObject({ runId: first.runId, status: 'completed' })
@@ -585,28 +626,33 @@ describe('Parcours de révision adaptative (base réelle)', () => {
 
     it('finishRun - motif no_activity - ne valide pas, même s\'il y a eu du travail', async () => {
       const { session, started } = await startRun()
-      await playBlock(started, [true])
+      await playWholeBlock(started)
       const finished = await service.finishRun(started.runId, userA.userId, { endReason: 'no_activity' })
       expect(finished).toMatchObject({ workDone: true, slotValidated: false })
       expect(await slotDone(session.id)).toBe(false)
     })
 
-    it('finishRun - motif time_limit avec travail - valide le créneau', async () => {
-      const { session, started } = await startRun()
-      await playBlock(started, [true])
-      await service.finishRun(started.runId, userA.userId, { endReason: 'time_limit' })
-      expect(await slotDone(session.id)).toBe(true)
+    it('finishRun - motif time_limit avec parcours réellement terminé - valide le créneau ; avec cartes restantes - non', async () => {
+      const done = await startRun()
+      await playWholeBlock(done.started)
+      await service.finishRun(done.started.runId, userA.userId, { endReason: 'time_limit' })
+      expect(await slotDone(done.session.id)).toBe(true)
+
+      const cut = await startRun({ name: 'Coupé par le temps' })
+      await playBlock(cut.started, [true])
+      await service.finishRun(cut.started.runId, userA.userId, { endReason: 'time_limit' })
+      expect(await slotDone(cut.session.id)).toBe(false)
     })
 
-    it('finishRun - uniquement une carte mentale consultée jusqu\'au bout - valide le créneau', async () => {
+    it('finishRun - carte mentale consultée mais Leitner proposé ensuite et non fait - ne valide pas le créneau', async () => {
       const { session, started } = await startRun({}, { chapterIsNew: true })
       expect(started.nextActivity.type).toBe('MINDMAP')
       const stepId = started.nextActivity.stepId
       await service.applyStepEvent(started.runId, stepId, userA.userId, { event: 'start' })
       await service.applyStepEvent(started.runId, stepId, userA.userId, { event: 'complete' })
       const finished = await service.finishRun(started.runId, userA.userId)
-      expect(finished).toMatchObject({ workDone: true, slotValidated: true })
-      expect(await slotDone(session.id)).toBe(true)
+      expect(finished).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: false })
+      expect(await slotDone(session.id)).toBe(false)
     })
 
     it('finishRun - exercice terminé avec un résultat enregistré - valide le créneau', async () => {
@@ -639,7 +685,7 @@ describe('Parcours de révision adaptative (base réelle)', () => {
 
     it('séance Leitner journalisée pendant un parcours ouvert - le créneau n\'est pas validé avant la clôture', async () => {
       const { session, started } = await startRun()
-      await playBlock(started, [true, true])
+      await playWholeBlock(started)
       // Ce que fait la page de session Leitner à la fin d'un bloc (completed: true).
       await leitnerReviewSessionService.create({ userId: userA.userId, idSystem: system.idSystem, cardsReviewed: 2, durationSeconds: 60, completed: true })
       expect(await slotDone(session.id)).toBe(false)
@@ -708,7 +754,7 @@ describe('Parcours de révision adaptative (base réelle)', () => {
       await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
       await answer(started.runId, [true, false])
       const finished = await service.finishRun(started.runId, userA.userId)
-      expect(finished).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: true })
+      expect(finished).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: false })
     })
 
     it('rien d\'utile à proposer - issue « no_activity_needed », créneau non validé', async () => {
@@ -728,7 +774,7 @@ describe('Parcours de révision adaptative (base réelle)', () => {
       const started = await run()
       await answer(started.runId, [true])
       await service.finishRun(started.runId, userA.userId)
-      expect(await service.getRun(started.runId, userA.userId)).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: true })
+      expect(await service.getRun(started.runId, userA.userId)).toMatchObject({ outcome: 'partial', workDone: true, slotValidated: false })
     })
   })
 
