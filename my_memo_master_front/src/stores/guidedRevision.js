@@ -90,6 +90,23 @@ export const useGuidedRevisionStore = defineStore('guidedRevision', {
       return { run: resp.data, resumed: resp.data.resumed === true }
     },
 
+    /**
+     * Démarre une révision sans séance planifiée (cartes à réviser mais rien de prévu aujourd'hui) : le serveur crée la
+     * séance du jour sur le système le plus chargé.
+     *
+     * @returns {Promise<{ run: object, resumed: boolean }|null>} null si l'API refuse (message affiché)
+     */
+    async startNow() {
+      this.loading = true
+      const resp = await this.call(() => adaptiveRevisionApi.startNow(), 'Erreur lors du démarrage de la révision.', {
+        okStatuses: [200, 201],
+      })
+      this.loading = false
+      if (!resp) return null
+      this.applyView(resp.data)
+      return { run: resp.data, resumed: resp.data.resumed === true }
+    },
+
     /** @param {number} runId @returns {Promise<boolean>} true si l'état a été chargé */
     async load(runId) {
       this.loading = true

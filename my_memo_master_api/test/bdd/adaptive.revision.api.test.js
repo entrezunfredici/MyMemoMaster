@@ -123,6 +123,7 @@ describe('API — parcours de révision adaptative', () => {
     it('toutes les routes - sans jeton - répondent 401', async () => {
       const calls = [
         request(app).post(API).send({}),
+        request(app).post(`${API}/now`).send({}),
         request(app).get(`${API}/open`),
         request(app).get(`${API}/1`),
         request(app).post(`${API}/1/steps/1/events`).send({ event: 'start' }),
@@ -210,6 +211,26 @@ describe('API — parcours de révision adaptative', () => {
   })
 
   describe('démarrage et lecture', () => {
+    it('POST /now - cartes dues et aucune séance planifiée - répond 201 et crée la séance du jour', async () => {
+      const response = await request(app).post(`${API}/now`).set(auth(userA.userId)).send({})
+      expect(response.status).toBe(201)
+      expect(response.body).toMatchObject({ status: 'active', resumed: false, allocatedSeconds: 1800 })
+      expect(response.body.nextActivity).toMatchObject({ type: 'LEITNER', resourceId: system.idSystem })
+      expect(await RevisionSession.count({ where: { userId: userA.userId, idSystem: system.idSystem } })).toBe(1)
+    })
+
+    it('POST /now - aucune carte à réviser - répond 400 en français, sans séance créée', async () => {
+      const response = await request(app).post(`${API}/now`).set(auth(userB.userId)).send({})
+      expect(response.status).toBe(400)
+      expect(response.body.message).toBe('Aucune carte à réviser maintenant.')
+      expect(await RevisionSession.count({ where: { userId: userB.userId } })).toBe(0)
+    })
+
+    it('POST /now - durée ou chapitre invalides - répond 400', async () => {
+      expect((await request(app).post(`${API}/now`).set(auth(userA.userId)).send({ allocatedSeconds: 5 })).status).toBe(400)
+      expect((await request(app).post(`${API}/now`).set(auth(userA.userId)).send({ chapterIsNew: 'oui' })).status).toBe(400)
+    })
+
     it('POST / - séance valide - répond 201 avec la prochaine activité', async () => {
       const session = await createSession()
       const response = await start(userA.userId, { revisionSessionId: session.id })

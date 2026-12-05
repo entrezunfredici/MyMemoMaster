@@ -1,4 +1,5 @@
 const { Op } = require('sequelize')
+const dayjs = require('dayjs')
 const {
   instance,
   AdaptiveRevisionRun,
@@ -28,6 +29,8 @@ const IDLE_PAUSE_SECONDS = (() => {
   return Number.isNaN(n) || n < 1 ? 600 : n
 })()
 const MAX_ALLOCATED_SECONDS = 4 * 3600
+// Durée d'une révision lancée sans séance planifiée quand l'étudiant n'en précise pas.
+const DEFAULT_INSTANT_SECONDS = 30 * 60
 const PRACTICE_ACTIVITIES = [ACTIVITY.LEITNER, ACTIVITY.EXERCISE]
 const CONSULTATION_ACTIVITIES = [ACTIVITY.MINDMAP, ACTIVITY.REMEDIATION]
 
@@ -107,6 +110,51 @@ class AdaptiveRevisionService {
         const winner = await this._findOpenRun(userId, revisionSessionId)
         if (winner) return { ...(await this.getRun(winner.id, userId)), resumed: true }
       }
+      throw error
+    }
+  }
+
+  /**
+   * Démarre un parcours « maintenant », sans séance planifiée : l'étudiant a des cartes à réviser mais aucune séance
+   * du jour à lancer (rien de prévu, ou séance déjà validée par une pratique libre). Le serveur choisit le système
+   * qui a le plus de cartes dues, crée la séance du jour qui l'accueille (le créneau validé à la clôture) et démarre
+   * le parcours dessus. Sans carte due, rien n'est créé.
+   *
+   * @param {number} userId - Propriétaire
+   * @param {object} [data] - { allocatedSeconds?, chapterIsNew? }
+   * @returns {Promise<object>} Vue du parcours (voir startRun)
+   * @throws {Error} statusCode 400 (aucune carte à réviser, durée invalide)
+   */
+  async startNowRun(userId, data) {
+    const { allocatedSeconds, chapterIsNew } = data || {}
+    const requested = allocatedSeconds === undefined || allocatedSeconds === null ? DEFAULT_INSTANT_SECONDS : allocatedSeconds
+    this._resolveAllocatedSeconds(null, requested)
+
+    const systems = await LeitnerSystem.findAll({ where: { idUser: userId } })
+    let best = null
+    for (const system of systems) {
+      const due = (await leitnerCardService.getDueCards(system.idSystem)).length
+      if (due > 0 && (!best || due > best.due)) best = { system, due }
+    }
+    if (!best) throw httpError(400, 'Aucune carte à réviser maintenant.')
+
+    // Créneau du jour commençant maintenant, borné à la fin de journée (la séance reste sur une seule date).
+    const now = dayjs(this._now())
+    const start = now.isAfter(now.hour(23).minute(58).second(0)) ? now.hour(23).minute(58).second(0) : now
+    const end = start.add(requested, 'second').isAfter(start.endOf('day')) ? start.endOf('day') : start.add(requested, 'second')
+    const session = await RevisionSession.create({
+      name: `Révision du jour : ${best.system.name}`.slice(0, 150),
+      date: start.format('YYYY-MM-DD'),
+      startTime: start.format('HH:mm:ss'),
+      endTime: end.format('HH:mm:ss'),
+      userId,
+      idSystem: best.system.idSystem,
+      idTest: null
+    })
+    try {
+      return await this.startRun(userId, { revisionSessionId: session.id, allocatedSeconds: requested, chapterIsNew })
+    } catch (error) {
+      await session.destroy() // pas de séance orpheline si le démarrage échoue
       throw error
     }
   }

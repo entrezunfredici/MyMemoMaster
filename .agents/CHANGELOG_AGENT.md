@@ -14507,3 +14507,11 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Résultat mesuré** (API Mistral réelle) : nouveaux cas 3/32 échecs → 0/32 ; banc total 131/146 → 129 puis 131/146, soit stable. Tests Jest liés au correcteur : 195 verts ; ESLint propre.
 **Non traité** : Q15 (référence d'une carte sur Aristote qui exige les référentiels galiléens) est un défaut de génération de carte, non reproduit sur un extrait équivalent : il faut le texte source exact. Les écarts anciens du banc (par mole, « poids du volume », « ou »/« et ») subsistent. Clé de cache `helpers/mistralGradingCache.js` passée de `v5` à `v6` : sans cela, les anciennes notes auraient été resservies 7 jours (la clé ne dépend pas du texte du prompt). Penser à la changer à chaque modification du prompt de correction.
 
+
+## [2026-12-05] [ADD] Accueil : « Parcours de révision guidé » disponible dès qu'il y a des cartes dues (sans séance planifiée)
+
+**Cause du manque en préprod** : le bouton exigeait une séance du jour non faite avec un système ou une série ; avec 16 cartes dues mais rien de planifié (ou séance validée par la pratique libre), il restait masqué par conception.
+**API** : `POST /adaptive-revisions/now` (route, validateur `startNow`, controller, service `startNowRun`, Swagger) ; 9 tests de service (système le plus chargé, aucune carte, autre utilisateur, durées invalides, tard le soir, parcours complet validé) + 3 tests HTTP. Suite API 159 suites / 3 436 tests, ESLint propres.
+**Front** : `adaptiveRevisionApi.startNow`, `guidedRevision#startNow`, `RevisionLaunchButton.vue` (visible si cartes dues, séance planifiée prioritaire), `kpi#fetchMyKpis` dédoublonné ; +7 tests. Suite front 196 fichiers / 3 332 tests, ESLint propres.
+**Non vérifié** : pas de test dans le navigateur ni d'E2E Playwright ; pas de déploiement. Le texte de l'accueil dépend du compteur KPI (propriétaire uniquement).
+

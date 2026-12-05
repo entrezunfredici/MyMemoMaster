@@ -768,6 +768,90 @@ describe('Parcours de révision adaptative (base réelle)', () => {
     })
   })
 
+  describe('révision lancée maintenant, sans séance planifiée', () => {
+    const slotDone = async (id) => (await RevisionSession.findByPk(id)).isDone
+
+    // Système supplémentaire (retiré après le test) avec `count` cartes dues.
+    const withExtraSystem = async (count, work) => {
+      const extra = await LeitnerSystem.create({ name: 'Système plus chargé', idUser: userA.userId })
+      const box = await LeitnerBox.create({ level: 1, intervall: 10, color: 222222, idSystem: extra.idSystem })
+      const extraCards = []
+      for (let i = 0; i < count; i += 1) {
+        extraCards.push(await LeitnerCard.create({ idQuestion: cards[0].idQuestion, idBox: box.idBox }))
+      }
+      try {
+        return await work(extra)
+      } finally {
+        await LeitnerAttempt.destroy({ where: {} })
+        await AdaptiveRevisionStep.destroy({ where: {} })
+        await AdaptiveRevisionRun.destroy({ where: {} })
+        await RevisionSession.destroy({ where: {} })
+        await LeitnerCard.destroy({ where: { idCard: extraCards.map((c) => c.idCard) } })
+        await box.destroy()
+        await extra.destroy()
+      }
+    }
+
+    it('startNowRun - cartes dues - crée la séance du jour et démarre le parcours dessus', async () => {
+      const view = await service.startNowRun(userA.userId, {})
+      expect(view).toMatchObject({ status: 'active', resumed: false, remainingSeconds: 1800 })
+      const run = await AdaptiveRevisionRun.findByPk(view.runId)
+      expect(run.idSystem).toBe(system.idSystem)
+      const session = await RevisionSession.findByPk(run.revisionSessionId)
+      expect(session).toMatchObject({ userId: userA.userId, idSystem: system.idSystem, date: dayjs(T0).format('YYYY-MM-DD'), startTime: dayjs(T0).format('HH:mm:ss'), endTime: dayjs(T0).add(30, 'minute').format('HH:mm:ss'), isDone: false })
+    })
+
+    it('startNowRun - plusieurs systèmes - choisit celui qui a le plus de cartes dues', async () => {
+      await withExtraSystem(9, async (extra) => {
+        const view = await service.startNowRun(userA.userId, { allocatedSeconds: 600 })
+        const run = await AdaptiveRevisionRun.findByPk(view.runId)
+        expect(run.idSystem).toBe(extra.idSystem)
+        expect(run.allocatedSeconds).toBe(600)
+      })
+    })
+
+    it('startNowRun - aucune carte due - 400 sans rien créer', async () => {
+      await LeitnerCard.update({ next_review_at: new Date('2030-01-01') }, { where: {} }) // y compris les systèmes laissés par d’autres tests
+      try {
+        await expect(service.startNowRun(userA.userId, {})).rejects.toMatchObject({ statusCode: 400, message: 'Aucune carte à réviser maintenant.' })
+        expect(await RevisionSession.count()).toBe(0)
+        expect(await AdaptiveRevisionRun.count()).toBe(0)
+      } finally {
+        await LeitnerCard.update({ next_review_at: null }, { where: {} })
+      }
+    })
+
+    it('startNowRun - un autre utilisateur sans système - 400 (jamais les cartes d’autrui)', async () => {
+      await expect(service.startNowRun(userB.userId, {})).rejects.toMatchObject({ statusCode: 400 })
+    })
+
+    it.each([[30], [99999], [1.5]])('startNowRun - durée %p invalide - 400 sans séance créée', async (seconds) => {
+      await expect(service.startNowRun(userA.userId, { allocatedSeconds: seconds })).rejects.toMatchObject({ statusCode: 400 })
+      expect(await RevisionSession.count()).toBe(0)
+    })
+
+    it('startNowRun - tard le soir - la séance reste sur la même date', async () => {
+      clock.mockReturnValue(new Date(2026, 11, 3, 23, 50, 0))
+      const view = await service.startNowRun(userA.userId, {})
+      const run = await AdaptiveRevisionRun.findByPk(view.runId)
+      const session = await RevisionSession.findByPk(run.revisionSessionId)
+      expect(session.date).toBe(dayjs(new Date(2026, 11, 3, 23, 50, 0)).format('YYYY-MM-DD'))
+      expect(session.endTime > session.startTime).toBe(true)
+    })
+
+    it('parcours complet puis clôture - valide la séance créée à la volée', async () => {
+      const view = await service.startNowRun(userA.userId, {})
+      const stepId = view.nextActivity.stepId
+      await service.applyStepEvent(view.runId, stepId, userA.userId, { event: 'start' })
+      await answer(view.runId, [true, true, true, true, true, true])
+      await service.applyStepEvent(view.runId, stepId, userA.userId, { event: 'complete' })
+      const finished = await service.finishRun(view.runId, userA.userId)
+      expect(finished).toMatchObject({ outcome: 'completed', slotValidated: true })
+      const run = await AdaptiveRevisionRun.findByPk(view.runId)
+      expect(await slotDone(run.revisionSessionId)).toBe(true)
+    })
+  })
+
   describe('issue du parcours et bilan', () => {
     const run = async (overrides = {}, body = {}) => {
       const session = await createSession({ date: '2026-12-03', ...overrides })

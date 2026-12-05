@@ -2,6 +2,9 @@ import { defineStore } from 'pinia'
 import { api } from '@/helpers/api'
 import { notif } from '@/helpers/notif'
 
+// Un seul chargement à la fois : plusieurs composants de l'accueil (alertes, raccourci de révision) lisent ces KPI.
+let inflight = null
+
 export const useKpiStore = defineStore('kpi', {
   state: () => ({
     kpis: null,
@@ -9,7 +12,12 @@ export const useKpiStore = defineStore('kpi', {
   }),
 
   actions: {
-    async fetchMyKpis() {
+    fetchMyKpis() {
+      if (!inflight) inflight = this.loadMyKpis().finally(() => (inflight = null))
+      return inflight
+    },
+
+    async loadMyKpis() {
       this.loading = true
       try {
         const resp = await api.get('kpi/my')

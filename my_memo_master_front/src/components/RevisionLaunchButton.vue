@@ -1,6 +1,6 @@
 <template>
   <!-- Raccourci de l'accueil : lance (ou reprend) la révision adaptative sans passer par la to-do ni le calendrier. -->
-  <!-- Masqué tant qu'il n'y a rien à réviser : un bouton inactif en permanence ne servirait qu'à brouiller l'accueil. -->
+  <!-- Masqué tant qu'il n'y a rien à réviser (ni séance du jour, ni parcours ouvert, ni carte due) : un bouton inactif en permanence ne servirait qu'à brouiller l'accueil. -->
   <button
     v-if="visible"
     type="button"
@@ -24,6 +24,7 @@ import { useRouter } from 'vue-router'
 import { PlayIcon } from '@heroicons/vue/24/solid'
 import { useAuthStore } from '@/stores/auth'
 import { useGuidedRevisionStore } from '@/stores/guidedRevision'
+import { useKpiStore } from '@/stores/kpi'
 import { useRevisionSessionStore } from '@/stores/revisionSessions'
 import { useStartGuidedRevision } from '@/composables/useStartGuidedRevision'
 
@@ -31,26 +32,34 @@ const router = useRouter()
 const authStore = useAuthStore()
 const guidedStore = useGuidedRevisionStore()
 const sessionStore = useRevisionSessionStore()
+const kpiStore = useKpiStore()
 const { canGuide, launch } = useStartGuidedRevision()
 
 // Séances d'aujourd'hui que le parcours adaptatif sait réviser
 const candidates = computed(() => (sessionStore.todaySessions ?? []).filter(canGuide))
 const openRun = computed(() => guidedStore.openRuns?.[0] ?? null)
 
-const visible = computed(() => Boolean(openRun.value) || candidates.value.length > 0)
+// Cartes Leitner dues sans séance du jour à lancer (rien de prévu, ou séance déjà validée par la pratique libre) :
+// le serveur crée alors la séance du jour et lance le parcours dessus.
+const hasDueCards = computed(() => (kpiStore.kpis?.leitner?.cardsDue ?? 0) > 0)
+
+const visible = computed(() => Boolean(openRun.value) || candidates.value.length > 0 || hasDueCards.value)
 const label = 'Parcours de révision guidé'
 
-const subtitle = computed(() =>
-  openRun.value
-    ? 'Reprenez votre révision là où vous l’avez laissée.'
-    : 'Commencez la séance de révision prévue aujourd’hui.',
-)
+const subtitle = computed(() => {
+  if (openRun.value) return 'Reprenez votre révision là où vous l’avez laissée.'
+  if (candidates.value.length > 0) return 'Commencez la séance de révision prévue aujourd’hui.'
+  return 'Révisez maintenant vos cartes Leitner à revoir.'
+})
 
 const onClick = async () => {
   if (openRun.value) {
     await router.push({ name: 'guided-revision', params: { runId: String(openRun.value.runId) } })
   } else if (candidates.value.length === 1) {
     await launch(candidates.value[0])
+  } else if (candidates.value.length === 0) {
+    const result = await guidedStore.startNow()
+    if (result) await router.push({ name: 'guided-revision', params: { runId: String(result.run.runId) } })
   } else {
     // Plusieurs séances prévues aujourd'hui : l'étudiant choisit dans la to-do
     await router.push({ name: 'todo' })
@@ -61,6 +70,7 @@ onMounted(() => {
   if (!authStore.authenticated) return
   sessionStore.fetchTodaySessions()
   guidedStore.fetchOpenRuns()
+  kpiStore.fetchMyKpis()
 })
 </script>
 

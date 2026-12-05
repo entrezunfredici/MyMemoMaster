@@ -10,6 +10,8 @@ const EVENT_TIMEOUT_MS = 30000
 
 export const adaptiveRevisionApi = {
   start: (body) => api.post('adaptive-revisions', body),
+  // Révision sans séance planifiée : le serveur choisit le système et crée la séance du jour.
+  startNow: (body = {}) => api.post('adaptive-revisions/now', body),
   // Parcours actifs ou en pause de l'utilisateur : « Reprendre ma révision » sur les séances qui en ont déjà un.
   listOpen: () => api.get('adaptive-revisions/open'),
   get: (runId) => api.get(`adaptive-revisions/${runId}`),

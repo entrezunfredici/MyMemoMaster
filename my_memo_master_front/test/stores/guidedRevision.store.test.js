@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 
 const { api, notify } = vi.hoisted(() => ({
-  api: { start: vi.fn(), get: vi.fn(), heartbeat: vi.fn(), listOpen: vi.fn(), pause: vi.fn(), resume: vi.fn(), finish: vi.fn(), abandon: vi.fn(), sendStepEvent: vi.fn(), summary: vi.fn() },
+  api: { start: vi.fn(), startNow: vi.fn(), get: vi.fn(), heartbeat: vi.fn(), listOpen: vi.fn(), pause: vi.fn(), resume: vi.fn(), finish: vi.fn(), abandon: vi.fn(), sendStepEvent: vi.fn(), summary: vi.fn() },
   notify: vi.fn(),
 }))
 vi.mock('@/helpers/adaptiveRevisionApi', () => ({ adaptiveRevisionApi: api }))
@@ -26,6 +26,29 @@ describe('useGuidedRevisionStore', () => {
     vi.clearAllMocks()
   })
   afterEach(() => vi.useRealTimers())
+
+  describe('startNow', () => {
+    it('startNow - parcours créé (201) - mémorise la vue, sans séance à fournir', async () => {
+      api.startNow.mockResolvedValue(ok({ ...view(), resumed: false }, 201))
+      const store = useGuidedRevisionStore()
+
+      const result = await store.startNow()
+
+      expect(api.startNow).toHaveBeenCalledTimes(1)
+      expect(result).toMatchObject({ resumed: false, run: { runId: 12 } })
+      expect(store.run.runId).toBe(12)
+      expect(store.loading).toBe(false)
+    })
+
+    it('startNow - aucune carte à réviser (400) - message du serveur affiché, résultat null', async () => {
+      api.startNow.mockResolvedValue(ok({ message: 'Aucune carte à réviser maintenant.' }, 400))
+      const store = useGuidedRevisionStore()
+
+      expect(await store.startNow()).toBeNull()
+      expect(notify).toHaveBeenCalledWith('Aucune carte à réviser maintenant.', 'error')
+      expect(store.run).toBeNull()
+    })
+  })
 
   describe('start', () => {
     it('start - parcours créé (201) - mémorise la vue et indique qu’il est nouveau', async () => {

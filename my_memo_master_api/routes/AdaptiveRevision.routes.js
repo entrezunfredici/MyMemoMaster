@@ -54,6 +54,42 @@ module.exports = (router) => {
 
   /**
    * @swagger
+   * /adaptive-revisions/now:
+   *   post:
+   *     summary: Démarrer une révision sans séance planifiée
+   *     description: >
+   *       Choisit le système Leitner de l'utilisateur qui a le plus de cartes dues, crée la séance du jour qui
+   *       l'accueille et démarre le parcours. Répond 400 s'il n'y a aucune carte à réviser.
+   *     tags: [AdaptiveRevisions]
+   *     security:
+   *       - bearerAuth: []
+   *     requestBody:
+   *       required: false
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             properties:
+   *               allocatedSeconds:
+   *                 type: integer
+   *                 minimum: 60
+   *                 maximum: 14400
+   *               chapterIsNew:
+   *                 type: boolean
+   *     responses:
+   *       201:
+   *         description: Parcours créé
+   *       400:
+   *         description: Aucune carte à réviser, ou données invalides
+   *       401:
+   *         description: Non authentifié
+   *       500:
+   *         description: Erreur serveur
+   */
+  router.post('/adaptive-revisions/now', authMiddleware, validators.startNow, validate, adaptiveRevision.startNow)
+
+  /**
+   * @swagger
    * /adaptive-revisions/open:
    *   get:
    *     summary: Lister les parcours ouverts (actifs ou en pause) de l'utilisateur

@@ -2,26 +2,28 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import RevisionLaunchButton from '@/components/RevisionLaunchButton.vue'
+import { useGuidedRevisionStore } from '@/stores/guidedRevision'
 
 const push = vi.fn()
 vi.mock('vue-router', async (importOriginal) => ({ ...(await importOriginal()), useRouter: () => ({ push }) }))
 
-const mountButton = ({ todaySessions = [], openRuns = [], authenticated = true } = {}) =>
-  mount(RevisionLaunchButton, {
-    global: {
-      plugins: [
-        createTestingPinia({
-          createSpy: vi.fn,
-          stubActions: true,
-          initialState: {
-            auth: { authenticated },
-            revisionSessions: { todaySessions },
-            guidedRevision: { openRuns },
-          },
-        }),
-      ],
+const mountButton = ({ todaySessions = [], openRuns = [], authenticated = true, cardsDue = 0, startNowResult = null } = {}) => {
+  const pinia = createTestingPinia({
+    createSpy: vi.fn,
+    stubActions: true,
+    initialState: {
+      auth: { authenticated },
+      revisionSessions: { todaySessions },
+      guidedRevision: { openRuns },
+      kpi: { kpis: { leitner: { cardsDue } } },
     },
   })
+  useGuidedRevisionStore(pinia).startNow.mockResolvedValue(startNowResult)
+  return mountWith(pinia)
+}
+
+const mountWith = (pinia) =>
+  mount(RevisionLaunchButton, { global: { plugins: [pinia] } })
 
 const session = (over = {}) => ({ id: 5, isDone: false, idSystem: 2, ...over })
 
@@ -57,5 +59,34 @@ describe('RevisionLaunchButton — raccourci du menu', () => {
     const wrapper = mountButton({ todaySessions: [session(), session({ id: 6 })] })
     await wrapper.find('[data-testid="revision-launch"]').trigger('click')
     expect(push).toHaveBeenCalledWith({ name: 'todo' })
+  })
+
+  it('cartes dues sans séance du jour : le bouton s’affiche et lance la révision maintenant', async () => {
+    const wrapper = mountButton({ cardsDue: 16, startNowResult: { run: { runId: 40 }, resumed: false } })
+    const btn = wrapper.find('[data-testid="revision-launch"]')
+    expect(btn.exists()).toBe(true)
+    expect(btn.text()).toContain('Révisez maintenant')
+    await btn.trigger('click')
+    await Promise.resolve()
+    expect(useGuidedRevisionStore().startNow).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith({ name: 'guided-revision', params: { runId: '40' } })
+  })
+
+  it('cartes dues mais le serveur refuse : on ne navigue pas', async () => {
+    const wrapper = mountButton({ cardsDue: 16, startNowResult: null })
+    await wrapper.find('[data-testid="revision-launch"]').trigger('click')
+    await Promise.resolve()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('cartes dues ET une séance prévue : la séance prévue passe en priorité', async () => {
+    const wrapper = mountButton({ cardsDue: 16, todaySessions: [session()] })
+    await wrapper.find('[data-testid="revision-launch"]').trigger('click')
+    expect(useGuidedRevisionStore().startNow).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith({ name: 'guided-revision-start', params: { sessionId: '5' } })
+  })
+
+  it('aucune carte due : reste masqué', () => {
+    expect(mountButton({ cardsDue: 0 }).find('[data-testid="revision-launch"]').exists()).toBe(false)
   })
 })

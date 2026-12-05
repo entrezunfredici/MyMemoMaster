@@ -27,6 +27,16 @@ exports.start = [
   body('chapterIsNew').optional().isBoolean({ strict: true }).withMessage('chapterIsNew doit être un booléen.')
 ]
 
+// Révision lancée sans séance planifiée : seuls la durée et le chapitre nouveau sont connus du client.
+exports.startNow = [
+  body('allocatedSeconds')
+    .optional()
+    .isInt({ min: MIN_ALLOCATED_SECONDS, max: MAX_ALLOCATED_SECONDS })
+    .withMessage(`allocatedSeconds doit être un entier entre ${MIN_ALLOCATED_SECONDS} et ${MAX_ALLOCATED_SECONDS}.`)
+    .toInt(),
+  body('chapterIsNew').optional().isBoolean({ strict: true }).withMessage('chapterIsNew doit être un booléen.')
+]
+
 exports.byRun = [runId]
 
 exports.stepEvent = [

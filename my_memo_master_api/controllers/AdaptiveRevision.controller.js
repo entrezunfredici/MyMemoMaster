@@ -25,6 +25,16 @@ exports.start = async (req, res) => {
   }
 }
 
+exports.startNow = async (req, res) => {
+  try {
+    const { allocatedSeconds, chapterIsNew } = req.body
+    const view = await adaptiveRevisionService.startNowRun(req.user.id, { allocatedSeconds, chapterIsNew })
+    res.status(view.resumed ? 200 : 201).json(view)
+  } catch (error) {
+    sendError(res, error, 'Erreur lors du démarrage de la révision.')
+  }
+}
+
 exports.listOpen = async (req, res) => {
   try {
     res.status(200).json(await adaptiveRevisionService.listOpenRuns(req.user.id))

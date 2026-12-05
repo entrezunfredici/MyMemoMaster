@@ -124,4 +124,25 @@ describe('useKpiStore', () => {
 
     expect(store.kpis.revision.streakDays).toBe(7)
   })
+
+  it('fetchMyKpis - deux appels simultanés (alertes + raccourci de révision) - une seule requête réseau', async () => {
+    mockGet.mockResolvedValue({ status: 200, data: KPI_FIXTURE })
+    const store = useKpiStore()
+
+    const [a, b] = await Promise.all([store.fetchMyKpis(), store.fetchMyKpis()])
+
+    expect(mockGet).toHaveBeenCalledTimes(1)
+    expect(a).toBe(true)
+    expect(b).toBe(true)
+    expect(store.kpis.leitner.cardsDue).toBe(4)
+  })
+
+  it('fetchMyKpis - après la fin d’un chargement - un nouvel appel relance la requête', async () => {
+    mockGet.mockResolvedValue({ status: 200, data: KPI_FIXTURE })
+    const store = useKpiStore()
+    await store.fetchMyKpis()
+    await store.fetchMyKpis()
+    expect(mockGet).toHaveBeenCalledTimes(2)
+  })
 })
+
