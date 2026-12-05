@@ -79,6 +79,9 @@ export function useGuidedActivity() {
     if (!isGuided.value) return { ok: true, activity: null }
     const view = await sendEvent({ event: 'start' })
     if (!view) return { ok: false, activity: null }
+    // Le démarrage incrémente la version du parcours : le bandeau (qui a pu charger l'état avant) doit se resynchroniser,
+    // sinon « Terminer » / « Pause » envoient une version périmée et reçoivent un 409.
+    announceGuidedChange()
     const activity = view.nextActivity && view.nextActivity.stepId === stepId.value ? view.nextActivity : null
     return { ok: true, activity }
   }
