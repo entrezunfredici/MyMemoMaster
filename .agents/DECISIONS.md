@@ -5971,3 +5971,11 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : `seeder.js` est l'unique script (compatible SQLite et Postgres) ; les deux autres sont supprimés. Mettre à jour les seeders fait partie de la livraison de tout changement de schéma (`AGENT.md` §4 bis).
 **Alternative écartée** : conserver les variantes par SGBD (elles divergeaient déjà).
 **Conséquences** : la voie Postgres de `seeder.js` n'a pas été exécutée, seulement SQLite.
+
+
+## [2026-12-06] Données des vidéos de démo : un second script, `scripts/seed-demo.js`, hors entrypoint
+
+**Contexte** : les vidéos pour le jury RNCP (`docs/DEMOS_JURY_RNCP.md`) exigent un état précis (cartes dues aujourd'hui, série en cours, DS dans 6 jours, badge presque obtenu, signalement en attente, classe avec profils contrastés). `seeder.js` (décision du 2026-12-06 « un seul script de démo ») fait un `sync({ force: true })` qui vide toute la base, sans dates relatives ni classes, établissement, gamification ou ARE.
+**Décision** : `scripts/seed-demo.js`, lancé à la main (`npm run seed:demo -- --confirm`). Il ne touche qu'aux comptes `@demo.mymemomaster.local` : il supprime leurs données (dans l'ordre des clés étrangères) puis recrée le jeu, dates calculées depuis aujourd'hui, rejouable avant chaque prise. Garde-fous : `--confirm` obligatoire, refus si `NODE_ENV=production` ou `ENVIRONMENT` prod/preprod, base visée affichée (règle `PG_HOST` → PostgreSQL, sinon SQLite). Mot de passe lu dans `DEMO_USER_PASSWORD` (helper existant). Badges et jours d'activité reconstruits par `Badge.service#backfill` plutôt qu'écrits à la main.
+**Alternative écartée** : étendre `seeder.js` (détruit les données ; pas rejouable sans perte) ; un seeder sequelize-cli dans `seeders/` (rejoués au démarrage de CHAQUE pod, production comprise : des comptes à mot de passe connu y apparaîtraient).
+**Conséquences** : `seeder.js` reste le seed de développement général ; `seed-demo.js` doit suivre le schéma (`AGENT.md` §4 bis). Il refuse de s'exécuter sans `--confirm` mais **suit `PG_HOST` du `.env` racine** : vérifier la ligne « Base visée ». Deux comptes de Léa (vierge / rempli) car la vidéo 1 exige une matière sans contenu.

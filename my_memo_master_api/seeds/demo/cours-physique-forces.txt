@@ -1,0 +1,19 @@
+Chapitre 3 — Forces et mouvement (Terminale, physique-chimie)
+
+1. La deuxième loi de Newton
+Dans un référentiel galiléen, la somme des forces extérieures appliquées à un système de masse m constante est égale au produit de sa masse par son accélération : somme(F) = m × a. La force s'exprime en newtons (N), la masse en kilogrammes (kg) et l'accélération en mètres par seconde carrée (m/s²).
+
+2. Le poids
+Le poids P d'un objet est la force d'attraction exercée par la Terre sur lui. Il est vertical, dirigé vers le centre de la Terre, et vaut P = m × g, avec g = 9,81 N/kg à la surface de la Terre. Ne pas confondre masse (en kg, invariable) et poids (en N, dépend du lieu).
+
+3. La première loi de Newton (principe d'inertie)
+Si la somme des forces extérieures qui s'exercent sur un système est nulle, alors son centre d'inertie est soit au repos, soit en mouvement rectiligne uniforme. La réciproque est vraie.
+
+4. La troisième loi de Newton (actions réciproques)
+Si un système A exerce sur un système B une force F(A→B), alors B exerce sur A une force F(B→A) de même direction, de même valeur et de sens opposé : F(A→B) = − F(B→A).
+
+5. Énergie cinétique
+L'énergie cinétique d'un système de masse m animé d'une vitesse v vaut Ec = 1/2 × m × v². Elle s'exprime en joules (J). Le théorème de l'énergie cinétique relie la variation d'énergie cinétique au travail des forces appliquées.
+
+6. Chute libre
+Dans une chute libre, la seule force exercée sur le système est son poids. L'accélération vaut alors g et la vitesse augmente de façon linéaire avec le temps : v(t) = g × t si la vitesse initiale est nulle.

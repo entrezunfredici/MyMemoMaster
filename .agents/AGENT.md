@@ -116,7 +116,7 @@ Suit les conventions définies dans `CONVENTIONS.md` — nommage descriptif > no
 
 ## 4 bis. Seeders et données de démo
 
-- Tout changement de schéma (modèle, migration, colonne ajoutée/supprimée/renommée, nouveau rôle) met à jour **dans le même ticket** les seeders concernés : `my_memo_master_api/seeds/*.seed.json`, `seeder.js` et `seeders/` (sequelize-cli).
+- Tout changement de schéma (modèle, migration, colonne ajoutée/supprimée/renommée, nouveau rôle) met à jour **dans le même ticket** les seeders concernés : `my_memo_master_api/seeds/*.seed.json`, `seeder.js`, `seeders/` (sequelize-cli) et `scripts/seed-demo.js` (jeu des vidéos de démo, lancé à la main avec `--confirm`).
 - Un seed ne doit contenir aucun champ absent du modèle (Sequelize l'ignore sans erreur) et respecter les clés étrangères (utilisateur, sujet, système existants).
 - Vérification : lancer `seeder.js` sur une base SQLite jetable (`DB_STORAGE=<fichier temporaire> DEMO_USER_PASSWORD=… node seeder.js`) et constater qu'il va au bout.
 

@@ -9,6 +9,7 @@
     "start": "node server.js",
     "build": "next build",
     "seed": "node seeder.js",
+    "seed:demo": "node scripts/seed-demo.js",
     "migrate": "sequelize-cli db:migrate",
     "migrate:undo": "sequelize-cli db:migrate:undo",
     "badges:backfill": "node scripts/backfill-badges.js",
