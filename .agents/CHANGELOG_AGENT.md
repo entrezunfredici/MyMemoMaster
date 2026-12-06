@@ -14515,3 +14515,11 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Front** : `adaptiveRevisionApi.startNow`, `guidedRevision#startNow`, `RevisionLaunchButton.vue` (visible si cartes dues, séance planifiée prioritaire), `kpi#fetchMyKpis` dédoublonné ; +7 tests. Suite front 196 fichiers / 3 332 tests, ESLint propres.
 **Non vérifié** : pas de test dans le navigateur ni d'E2E Playwright ; pas de déploiement. Le texte de l'accueil dépend du compteur KPI (propriétaire uniquement).
 
+
+
+## [2026-12-06] [FIX] Seeders de démonstration remis à jour avec le schéma
+
+**Fichiers** : `seeds/Role` (5 rôles comme les seeders sequelize-cli), `User` (+ étudiant id 2, enseignant id 3, emails validés), `Subject` (champs obsolètes `mindMapId`/`leitnerSystemId`/`testId` retirés), `LeitnerSystem` (`subjectId`, `idMindMap` pointant vers la carte existante), `LeitnerBox` (`idSystem` = 1), `Test` (`userId`) ; `seeder.js` : unités insérées dans `db.Unit` (elles allaient dans Subject), PRAGMA SQLite uniquement si dialecte SQLite et réactivé. `db_seeder.js` et `msbd_seeder.js` supprimés (doublons périmés de `seeder.js`).
+**Vérifié** : `seeder.js` exécuté jusqu'au bout sur une base SQLite temporaire.
+**Règle ajoutée** : `AGENT.md` section 4 bis + case de la checklist de livraison : seeders mis à jour avec le code.
+**Dette** : aucun seed pour tags, établissements, classes, gamification, préférences d'étude, ARE ; seeding Postgres non testé.

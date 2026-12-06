@@ -26,7 +26,8 @@ const seedDatabase = async () => {
     await db.instance.sync({ force: true })
     console.log('Database synchronized successfully')
 
-    await db.instance.query('PRAGMA foreign_keys = OFF')
+    const isSqlite = db.instance.getDialect() === 'sqlite'
+    if (isSqlite) await db.instance.query('PRAGMA foreign_keys = OFF')
 
     // Désactiver les déclencheurs de clés étrangères pour les insertions
     // await db.instance.query('ALTER TABLE "User" DISABLE TRIGGER ALL');
@@ -47,7 +48,7 @@ const seedDatabase = async () => {
     await db.Subject.bulkCreate(require('./seeds/Subject.seed.json'))
     console.log('Subjects table seeded successfully')
 
-    await db.Subject.bulkCreate(require('./seeds/Units.seed.json'))
+    await db.Unit.bulkCreate(require('./seeds/Units.seed.json'))
     console.log('Units table seeded successfully')
 
     await db.Question.bulkCreate(require('./seeds/Question.seed.json'))
@@ -76,7 +77,7 @@ const seedDatabase = async () => {
     // await db.instance.query('ALTER TABLE "Role" ENABLE TRIGGER ALL');
     // await db.instance.query('ALTER TABLE "LeitnerSystem" ENABLE TRIGGER ALL');
 
-    // await db.instance.query("PRAGMA foreign_keys = ON");
+    if (isSqlite) await db.instance.query('PRAGMA foreign_keys = ON')
 
     console.log('Sample data inserted successfully')
   } catch (error) {

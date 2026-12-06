@@ -114,6 +114,14 @@ Suit les conventions définies dans `CONVENTIONS.md` — nommage descriptif > no
 
 ---
 
+## 4 bis. Seeders et données de démo
+
+- Tout changement de schéma (modèle, migration, colonne ajoutée/supprimée/renommée, nouveau rôle) met à jour **dans le même ticket** les seeders concernés : `my_memo_master_api/seeds/*.seed.json`, `seeder.js` et `seeders/` (sequelize-cli).
+- Un seed ne doit contenir aucun champ absent du modèle (Sequelize l'ignore sans erreur) et respecter les clés étrangères (utilisateur, sujet, système existants).
+- Vérification : lancer `seeder.js` sur une base SQLite jetable (`DB_STORAGE=<fichier temporaire> DEMO_USER_PASSWORD=… node seeder.js`) et constater qu'il va au bout.
+
+---
+
 ## 5. Ce que l'agent NE doit PAS faire
 
 | Interdit | Raison |
@@ -136,6 +144,7 @@ Checklist avant de considérer un ticket terminé :
 - [ ] JSDoc sur les fonctions publiques
 - [ ] Commentaires de décision sur les choix non-triviaux
 - [ ] Tests unitaires (nominal + limites + erreurs)
+- [ ] Seeders à jour avec le schéma (voir section 4 bis)
 - [ ] Linter passe sans erreur (`npm run lint`)
 - [ ] `DECISIONS.md` mis à jour si un choix structurant a été fait
 - [ ] `CHANGELOG_AGENT.md` mis à jour — fichiers créés/modifiés, ce qui est utilisable, hypothèses posées, dette éventuelle

@@ -2,6 +2,7 @@
   {
     "testId": 1,
     "subjectId": 1,
-    "name": "Test pour réviser"
+    "name": "Test pour réviser",
+    "userId": 1
   }
 ]

@@ -1,23 +1,35 @@
 [
   {
     "idSystem": 1,
-    "sujet": ["Chapitre 1", "Chapitre 2"],
+    "sujet": [
+      "Chapitre 1",
+      "Chapitre 2"
+    ],
     "name": "Système Leitner Mathématiques",
     "idUser": 1,
-    "idMindMap": 10
+    "idMindMap": 1,
+    "subjectId": 1
   },
   {
     "idSystem": 2,
-    "sujet": ["Section A", "Section B"],
+    "sujet": [
+      "Section A",
+      "Section B"
+    ],
     "name": "Système Leitner Physique",
     "idUser": 2,
-    "idMindMap": 11
+    "idMindMap": null,
+    "subjectId": 2
   },
   {
     "idSystem": 3,
-    "sujet": ["Module 1", "Module 2"],
+    "sujet": [
+      "Module 1",
+      "Module 2"
+    ],
     "name": "Système Leitner Chimie",
     "idUser": 3,
-    "idMindMap": null
+    "idMindMap": null,
+    "subjectId": null
   }
 ]

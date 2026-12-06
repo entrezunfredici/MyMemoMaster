@@ -3,6 +3,24 @@
     "userId": 1,
     "roleId": 1,
     "email": "j.doe@test.com",
-    "name": "John Doe"
+    "name": "John Doe",
+    "hasValidatedEmail": true,
+    "isActive": true
+  },
+  {
+    "userId": 2,
+    "roleId": 2,
+    "email": "a.student@test.com",
+    "name": "Alice Student",
+    "hasValidatedEmail": true,
+    "isActive": true
+  },
+  {
+    "userId": 3,
+    "roleId": 3,
+    "email": "t.teacher@test.com",
+    "name": "Tom Teacher",
+    "hasValidatedEmail": true,
+    "isActive": true
   }
 ]

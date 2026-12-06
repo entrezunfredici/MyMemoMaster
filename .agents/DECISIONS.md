@@ -5963,3 +5963,11 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Alternative écartée** : afficher le bouton sans lancer de parcours (renvoi vers la planification) : l'étudiant aurait un bouton qui ne révise pas ; créer la séance côté front par `POST /revision-sessions` : le front ne sait pas quel système est le plus chargé (le KPI est agrégé).
 **Conséquences** : chaque lancement crée une séance visible dans le calendrier et la to-do ; elle compte dans le planning (`StudyPlanner`). Seuls les systèmes dont l'utilisateur est propriétaire sont choisis (même périmètre que les KPI), pas les systèmes partagés. Le bouton se base sur le compteur de cartes dues des KPI : une carte due non comptée par le KPI ne le fait pas apparaître.
 
+
+
+## [2026-12-06] Seeders : un seul script de démo, mis à jour avec le schéma
+
+**Contexte** : `seeder.js`, `db_seeder.js` et `msbd_seeder.js` coexistaient ; les seeds JSON avaient dérivé du schéma (rôles manquants, unités dans la mauvaise table, champs disparus).
+**Décision** : `seeder.js` est l'unique script (compatible SQLite et Postgres) ; les deux autres sont supprimés. Mettre à jour les seeders fait partie de la livraison de tout changement de schéma (`AGENT.md` §4 bis).
+**Alternative écartée** : conserver les variantes par SGBD (elles divergeaient déjà).
+**Conséquences** : la voie Postgres de `seeder.js` n'a pas été exécutée, seulement SQLite.

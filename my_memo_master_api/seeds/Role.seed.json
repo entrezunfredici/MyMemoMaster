@@ -1,10 +1,22 @@
 [
   {
     "roleId": 1,
-    "name": "Admin"
+    "name": "Admin plateforme"
   },
   {
     "roleId": 2,
     "name": "Étudiant"
+  },
+  {
+    "roleId": 3,
+    "name": "Enseignant"
+  },
+  {
+    "roleId": 4,
+    "name": "Admin établissement"
+  },
+  {
+    "roleId": 5,
+    "name": "Modérateur"
   }
 ]
