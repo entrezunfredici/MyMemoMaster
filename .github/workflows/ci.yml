@@ -44,10 +44,10 @@ jobs:
       matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -78,7 +78,7 @@ jobs:
       # les fichiers produits ici n'existent pas la-bas. L'artefact est le seul
       # moyen de les transmettre sans rejouer toute la suite de tests.
       - name: Upload coverage
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.service }}
           path: ${{ matrix.path }}/coverage/lcov.info
@@ -179,7 +179,7 @@ jobs:
 
       - name: Upload Accessibility Audit Traces
         if: failure() && matrix.service == 'front'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: a11y-test-results
           path: ${{ matrix.path }}/test-results
@@ -224,7 +224,7 @@ jobs:
 #     if: success() && github.ref == 'refs/heads/main'
 #     steps:
 #       - name: Checkout Code
-#         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+#         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 #         with:
 #           # Historique complet requis par Sonar pour attribuer le "new code"
 #           fetch-depth: 0
@@ -313,7 +313,7 @@ jobs:
     if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
     steps:
       - name: Checkout Code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # `front` (profil dev) s'attache au réseau `traefik_proxy`, déclaré
       # EXTERNE dans docker-compose.yml. Il existe sur un poste de dev, jamais
@@ -348,7 +348,7 @@ jobs:
           exit 1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -403,7 +403,7 @@ jobs:
 
       - name: Upload QA evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-evidence
           path: |
