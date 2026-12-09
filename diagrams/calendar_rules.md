@@ -178,6 +178,27 @@ La todo list affiche uniquement les **RevisionSessions** dont `date = aujourd'hu
 
 ---
 
+## Chevauchement des séances de révision
+
+- Une séance de révision ne peut pas chevaucher une autre séance du même utilisateur, à la création comme à la modification : réponse `409` « Ce créneau chevauche la séance … ».
+- Les intervalles sont demi-ouverts : une séance qui finit à 18:30 et une autre qui commence à 18:30 sont acceptées.
+- Les cours des groupes ne sont pas contrôlés à la saisie manuelle ; le planificateur, lui, les évite.
+- Exception : la révision lancée « maintenant » (`POST /adaptive-revisions/now`) crée sa séance sans ce contrôle.
+
+## Confirmation d'un plan de révision
+
+- `GET /planning/proposals` ne crée rien : il renvoie des propositions (`proposalId`) et un aperçu signé (`planId`, valable 1 h, lié à l'utilisateur).
+- `POST /planning/confirm` (`planId`, `selectedProposalIds`, `idempotencyKey`) crée **toutes** les séances choisies ou **aucune**, dans une transaction. Le serveur relit les créneaux dans l'aperçu signé, jamais dans le corps de la requête.
+- Il revalide avant d'écrire : système toujours possédé, créneau non passé (si le fuseau est connu), dans les disponibilités, plafond de séances par jour, pas de chevauchement avec une séance, un cours ou une autre séance choisie. Sinon `409` avec `conflicts` ([{proposalId, reason, message}]) et aucune écriture.
+- Même `idempotencyKey` et même contenu : `200` et le même résultat (aucun doublon), même si l'aperçu a expiré ; même clé et autre contenu : `409`.
+- Les écritures de séances d'un utilisateur sont sérialisées (file en mémoire, plus `pg_advisory_xact_lock` sous PostgreSQL).
+
+## Fuseau horaire
+
+Le planning calcule les jours dans le fuseau enregistré dans les réglages de gamification (`UserGamificationSettings.timezone`) ; à défaut, dans celui du serveur (date et heure du client pour les propositions).
+
+---
+
 ## Règles de priorisation
 
 En MVP, il n'y a pas de champ `priority` explicite. La priorisation est visuelle uniquement :

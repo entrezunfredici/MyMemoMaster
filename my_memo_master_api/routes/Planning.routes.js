@@ -123,9 +123,15 @@ module.exports = (v1) => {
    *         name: time
    *         schema: { type: string, example: "17:45" }
    *         description: Heure locale de l'étudiant (défaut, heure du serveur)
+   *       - in: query
+   *         name: timeZone
+   *         schema: { type: string, example: "Europe/Paris" }
+   *         description: >
+   *           Fuseau IANA de l'étudiant. Ignoré si un fuseau est déjà enregistré dans ses réglages de gamification
+   *           (le serveur utilise alors sa propre horloge dans ce fuseau, et ignore date et time).
    *     responses:
    *       200:
-   *         description: Objet {proposals, unplacedCards}
+   *         description: Objet {proposals, unplacedCards, deferredCards}
    *       400:
    *         description: Paramètre invalide
    *       401:
@@ -134,4 +140,42 @@ module.exports = (v1) => {
    *         description: Erreur serveur
    */
   router.get('/proposals', authMiddleware, planningValidators.getProposals, validate, planning.getProposals)
+
+  /**
+   * @swagger
+   * /planning/confirm:
+   *   post:
+   *     summary: Confirme des propositions d'un aperçu (tout ou rien, idempotent)
+   *     description: >
+   *       Crée en une transaction toutes les séances choisies, ou aucune. L'utilisateur vient de la session. Le serveur relit les
+   *       créneaux dans l'aperçu signé (`planId`), puis revalide droits, disponibilités, plafond journalier, séances et
+   *       cours existants. Un même `idempotencyKey` avec le même contenu renvoie le résultat précédent (200) ; avec un autre
+   *       contenu, 409.
+   *     tags: [Planning]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [planId, selectedProposalIds, idempotencyKey]
+   *             properties:
+   *               planId: { type: string, description: "Aperçu signé renvoyé par GET /planning/proposals" }
+   *               selectedProposalIds: { type: array, items: { type: string }, example: ["p1", "p3"] }
+   *               idempotencyKey: { type: string, example: "7f6c1b0e-0c53-4c3e-9d6e-2a5b1f0d9a11" }
+   *     responses:
+   *       201:
+   *         description: Séances créées. Objet {sessions, replayed:false}
+   *       200:
+   *         description: Renvoi d'une confirmation déjà enregistrée. Objet {sessions, replayed:true}
+   *       400:
+   *         description: Requête invalide, aperçu invalide ou sélection inconnue
+   *       401:
+   *         description: Non authentifié
+   *       409:
+   *         description: Aperçu expiré, clé réutilisée pour un autre contenu, ou plan devenu inapplicable (`conflicts` détaille chaque créneau)
+   *       500:
+   *         description: Erreur serveur
+   */
+  router.post('/confirm', authMiddleware, planningValidators.confirm, validate, planning.confirm)
 }

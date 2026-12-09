@@ -58,4 +58,26 @@ function dayBounds(now = new Date(), zone = null) {
   return { start: local.startOf('day').toDate(), end: local.endOf('day').toDate() }
 }
 
-module.exports = { isValidZone, inZone, dayString, dayBounds, DAY_FORMAT }
+/**
+ * Début (inclus) d'un jour calendaire « YYYY-MM-DD » de l'utilisateur, en instant absolu.
+ *
+ * @param {string} day
+ * @param {string|null} [zone]
+ * @returns {Date}
+ */
+function startOfDay(day, zone = null) {
+  return (isValidZone(zone) ? dayjs.tz(day, zone) : dayjs(day)).startOf('day').toDate()
+}
+
+/**
+ * Fin (incluse) d'un jour calendaire « YYYY-MM-DD » de l'utilisateur, en instant absolu.
+ *
+ * @param {string} day
+ * @param {string|null} [zone]
+ * @returns {Date}
+ */
+function endOfDay(day, zone = null) {
+  return (isValidZone(zone) ? dayjs.tz(day, zone) : dayjs(day)).endOf('day').toDate()
+}
+
+module.exports = { isValidZone, inZone, dayString, dayBounds, startOfDay, endOfDay, DAY_FORMAT }

@@ -47,13 +47,33 @@ export const usePlanningStore = defineStore('planning', () => {
   const savePreferences = (preferences) =>
     request(() => api.put('planning/preferences', preferences), "Erreur lors de l'enregistrement des disponibilités.")
 
-  // La date et l'heure locales sont envoyées : le serveur n'est pas forcément dans le fuseau de l'étudiant.
+  // La date et l'heure locales sont envoyées avec le fuseau du navigateur : le serveur n'est pas forcément dans le
+  // fuseau de l'étudiant. Si un fuseau est déjà enregistré côté serveur (réglages de gamification), il fait foi.
   const fetchProposals = (now = new Date()) => {
     const pad = (n) => String(n).padStart(2, '0')
     const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
     const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`
-    return request(() => api.get('planning/proposals', { date, time }), 'Erreur lors du calcul du plan de révision.')
+    const params = { date, time }
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (timeZone) params.timeZone = timeZone
+    return request(() => api.get('planning/proposals', params), 'Erreur lors du calcul du plan de révision.')
   }
 
-  return { priorities, load, fetchPriorities, fetchLoad, fetchPreferences, savePreferences, fetchProposals }
+  // Confirmation en lot, tout ou rien : toutes les séances choisies sont créées ou aucune. `idempotencyKey` permet de
+  // renvoyer la même requête sans doublon. Rend { ok, sessions, replayed } ou { ok: false, status, message, conflicts } :
+  // un 409 porte le diagnostic créneau par créneau (`conflicts`), l'interface propose alors de recalculer.
+  async function confirmPlan({ planId, selectedProposalIds, idempotencyKey }) {
+    const fallback = 'Erreur lors de la confirmation du plan de révision.'
+    try {
+      const res = await api.post('planning/confirm', { planId, selectedProposalIds, idempotencyKey })
+      if (res?.status === 200 || res?.status === 201) {
+        return { ok: true, sessions: res.data?.data?.sessions ?? [], replayed: !!res.data?.data?.replayed }
+      }
+      return { ok: false, status: res?.status, message: res?.data?.message || fallback, conflicts: res?.data?.conflicts ?? [] }
+    } catch {
+      return { ok: false, message: fallback, conflicts: [] }
+    }
+  }
+
+  return { priorities, load, fetchPriorities, fetchLoad, fetchPreferences, savePreferences, fetchProposals, confirmPlan }
 })

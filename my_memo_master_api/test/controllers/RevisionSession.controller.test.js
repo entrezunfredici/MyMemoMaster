@@ -236,6 +236,20 @@ describe('RevisionSession Controller', () => {
       expect(res.status).toBe(401)
     })
 
+    it('409 — le créneau chevauche une autre séance, message du service renvoyé', async () => {
+      revisionSessionService.create.mockRejectedValue(
+        Object.assign(new Error('Ce créneau chevauche la séance « Maths » (10:00–11:00).'), { statusCode: 409 })
+      )
+
+      const res = await request(app)
+        .post(`${BASE}/revision-sessions`)
+        .set('Authorization', `Bearer ${makeToken()}`)
+        .send(validBody)
+
+      expect(res.status).toBe(409)
+      expect(res.body.message).toContain('chevauche')
+    })
+
     it('500 — le service échoue', async () => {
       revisionSessionService.create.mockRejectedValue(new Error('DB error'))
 

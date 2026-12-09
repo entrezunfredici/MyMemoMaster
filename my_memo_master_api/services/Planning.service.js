@@ -3,9 +3,14 @@ const { Op } = require('sequelize')
 const { RevisionSession, LeitnerSystem, LeitnerBox, LeitnerCard } = require('../models')
 const DeadlineService = require('./Deadline.service')
 const logger = require('../helpers/logger')
+const { inZone, dayString } = require('../helpers/badges/zone')
+const { getUserZone } = require('../helpers/userZone')
 
 // Fenêtre dans laquelle une échéance rend les cartes de sa matière prioritaires.
 const EXAM_HORIZON_DAYS = 14
+
+// Heure d'une échéance au format HH:MM (la colonne TIME renvoie HH:MM:SS), ou null si elle n'en a pas.
+const toHourMinute = (time) => (time ? String(time).slice(0, 5) : null)
 
 /**
  * Compare deux échéances par urgence : la plus proche d'abord, un DS avant le reste à date égale.
@@ -25,6 +30,7 @@ class PlanningService {
   /**
    * Retient, par matière, l'échéance la plus urgente de la fenêtre d'examen.
    * La matière vient de l'exercice associé à l'échéance : sans exercice, l'échéance est ignorée.
+   * Vue « du jour » (priorités) : le planificateur, lui, résout l'échéance jour par jour (voir `_examsListBySubject`).
    *
    * @param {object[]} deadlines - Échéances visibles par l'utilisateur
    * @param {string} todayStr - Date du jour (YYYY-MM-DD)
@@ -37,10 +43,48 @@ class PlanningService {
       if (!subjectId || dl.dueDate < todayStr) return
       const daysUntil = dayjs(dl.dueDate).diff(dayjs(todayStr), 'day')
       if (daysUntil > EXAM_HORIZON_DAYS) return
-      const exam = { name: dl.name, type: dl.type, dueDate: dl.dueDate, daysUntil }
+      const exam = { name: dl.name, type: dl.type, dueDate: dl.dueDate, dueTime: toHourMinute(dl.dueTime), daysUntil }
       if (compareExams(exam, exams.get(subjectId)) < 0) exams.set(subjectId, exam)
     })
     return exams
+  }
+
+  /**
+   * Toutes les échéances rattachées à une matière (via leur exercice), triées par date puis heure.
+   * Contrairement à `_examsBySubject`, aucune n'est écartée : à chaque jour proposé, `_examFor` retient la
+   * prochaine échéance encore utile, de sorte qu'un examen passé laisse la place au suivant.
+   *
+   * @param {object[]} deadlines - Échéances visibles par l'utilisateur
+   * @returns {Map<number, Array<{name: string, type: string, dueDate: string, dueTime: string|null}>>}
+   */
+  _examsListBySubject(deadlines) {
+    const bySubject = new Map()
+    deadlines.forEach((dl) => {
+      const subjectId = dl.test?.subjectId
+      if (!subjectId) return
+      const list = bySubject.get(subjectId) || []
+      list.push({ name: dl.name, type: dl.type, dueDate: dl.dueDate, dueTime: toHourMinute(dl.dueTime) })
+      bySubject.set(subjectId, list)
+    })
+    bySubject.forEach((list) => list.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || (a.dueTime || '').localeCompare(b.dueTime || '')))
+    return bySubject
+  }
+
+  /**
+   * Prochaine échéance pour laquelle une séance proposée le `date` donné est une préparation, ou null.
+   * - Elle doit tomber dans la fenêtre d'examen (14 jours) à partir de ce jour.
+   * - Le jour même, seule une échéance avec une heure compte, et la séance devra se terminer avant elle ;
+   *   une échéance sans heure est supposée à prendre en compte la veille au plus tard (décision D04).
+   *
+   * @param {Array<object>|undefined} exams - Liste triée d'une matière (voir `_examsListBySubject`)
+   * @param {string} date - Jour de la séance (YYYY-MM-DD)
+   * @returns {{name: string, type: string, dueDate: string, dueTime: string|null, daysUntil: number}|null}
+   */
+  _examFor(exams, date) {
+    const exam = (exams || []).find((e) => e.dueDate > date || (e.dueDate === date && e.dueTime))
+    if (!exam) return null
+    const daysUntil = dayjs(exam.dueDate).diff(dayjs(date), 'day')
+    return daysUntil > EXAM_HORIZON_DAYS ? null : { ...exam, daysUntil }
   }
 
   /**
@@ -74,7 +118,8 @@ class PlanningService {
    * @returns {Promise<Array<{date: string, cardsDue: number, sessions: number, deadlines: number, loadScore: number}>>}
    */
   async getLoad(userId, days) {
-    const today = dayjs().startOf('day')
+    const zone = await getUserZone(userId)
+    const today = inZone(new Date(), zone).startOf('day')
     const endDate = today.add(days - 1, 'day')
     const todayStr = today.format('YYYY-MM-DD')
     const endStr = endDate.format('YYYY-MM-DD')
@@ -102,7 +147,7 @@ class PlanningService {
         attributes: ['next_review_at']
       })
       dueCards.forEach((c) => {
-        const key = dayjs(c.next_review_at).format('YYYY-MM-DD')
+        const key = dayString(c.next_review_at, zone)
         cardsByDay[key] = (cardsByDay[key] || 0) + 1
       })
 
@@ -156,10 +201,12 @@ class PlanningService {
    * @returns {Promise<{overdue: Array, today: Array, upcoming: Array}>}
    */
   async getPriorities(userId) {
-    const todayStr = dayjs().format('YYYY-MM-DD')
-    const in7DaysStr = dayjs().add(7, 'day').format('YYYY-MM-DD')
-    const tomorrowStr = dayjs().add(1, 'day').format('YYYY-MM-DD')
-    const nowDate = dayjs().toDate()
+    // Jours calendaires dans le fuseau de l'étudiant (A15) ; le fuseau du serveur à défaut.
+    const zone = await getUserZone(userId)
+    const nowDate = new Date()
+    const todayStr = dayString(nowDate, zone)
+    const in7DaysStr = dayjs(todayStr).add(7, 'day').format('YYYY-MM-DD')
+    const tomorrowStr = dayjs(todayStr).add(1, 'day').format('YYYY-MM-DD')
 
     const overdue = []
     const todayItems = []

@@ -12,6 +12,9 @@ const {
 const planningService = require('./Planning.service')
 const DeadlineService = require('./Deadline.service')
 const logger = require('../helpers/logger')
+const { inZone, dayString, startOfDay, endOfDay, isValidZone } = require('../helpers/badges/zone')
+const { getUserZone } = require('../helpers/userZone')
+const planToken = require('../helpers/planPreviewToken')
 
 const DEFAULT_PREFERENCES = Object.freeze({
   days: [1, 2, 3, 4, 5, 6, 7],
@@ -97,31 +100,36 @@ class StudyPlannerService {
    * À rythme égal, le système qui attend le plus longtemps passe en premier.
    *
    * @param {number} userId
-   * @param {{date?: string, time?: string}} [now] - Date et heure locales de l'étudiant (YYYY-MM-DD, HH:MM)
-   * @returns {Promise<{proposals: object[], unplacedCards: number, deferredCards: number}>}
+   * @param {{date?: string, time?: string, timeZone?: string}} [now] - Date et heure locales de l'étudiant
+   *   (YYYY-MM-DD, HH:MM) et, à défaut de fuseau enregistré, son fuseau IANA. Voir `_resolveClock`.
+   * @returns {Promise<{planId: string|null, proposals: object[], unplacedCards: number, deferredCards: number}>}
+   *   planId : aperçu signé à renvoyer à `POST /planning/confirm` (null sans proposition)
    *   unplacedCards : cartes à réviser sans créneau libre ; deferredCards : cartes volontairement regroupées pour plus tard
    */
   async getProposals(userId, now = {}) {
-    const today = dayjs(now.date || dayjs().format('YYYY-MM-DD'))
-    const nowMinutes = toMinutes(now.time || dayjs().format('HH:mm'))
+    const clock = await this._resolveClock(userId, now)
+    const { zone } = clock
+    const today = dayjs(clock.date)
+    const nowMinutes = toMinutes(clock.time)
     const dates = Array.from({ length: HORIZON_DAYS }, (_, i) => today.add(i, 'day'))
     const range = [dates[0].format('YYYY-MM-DD'), dates[HORIZON_DAYS - 1].format('YYYY-MM-DD')]
 
     const [preferences, decks, sessions, courses, secondsPerCard, deadlines, reviews] = await Promise.all([
       this.getPreferences(userId),
-      this._findDueCards(userId, today, dates[HORIZON_DAYS - 1]),
+      this._findDueCards(userId, today, dates[HORIZON_DAYS - 1], zone),
       RevisionSession.findAll({ where: { userId, date: { [Op.between]: range } } }),
       this._findCourses(userId, range),
       this._secondsPerCard(userId),
       this._findDeadlines(userId),
       // Révisions réellement faites : la dernière révision d'un système ne vient pas des séances planifiées.
       LeitnerReviewSession.findAll({
-        where: { userId, completedAt: { [Op.gte]: today.subtract(HISTORY_DAYS, 'day').toDate() } },
+        where: { userId, completedAt: { [Op.gte]: startOfDay(today.subtract(HISTORY_DAYS, 'day').format('YYYY-MM-DD'), zone) } },
         attributes: ['idSystem', 'completedAt']
       })
     ])
 
-    const exams = planningService._examsBySubject(deadlines, range[0])
+    // Toutes les échéances par matière : l'échéance utile est résolue jour par jour (un examen passé laisse la place au suivant).
+    const exams = planningService._examsListBySubject(deadlines)
     const capacity = (minutes) => Math.max(1, Math.floor((minutes * 60) / secondsPerCard))
     const proposals = []
 
@@ -130,7 +138,7 @@ class StudyPlannerService {
     const noteSession = (idSystem, date) => {
       if (idSystem && (!lastBySystem.has(idSystem) || lastBySystem.get(idSystem) < date)) lastBySystem.set(idSystem, date)
     }
-    reviews.forEach((r) => noteSession(r.idSystem, dayjs(r.completedAt).format('YYYY-MM-DD')))
+    reviews.forEach((r) => noteSession(r.idSystem, dayString(r.completedAt, zone)))
 
     dates.forEach((day) => {
       const date = day.format('YYYY-MM-DD')
@@ -163,8 +171,7 @@ class StudyPlannerService {
       const candidates = decks
         .filter((d) => !planned.has(d.idSystem) && d.countDue(date) > 0)
         .map((deck) => {
-          const exam = exams.get(deck.subjectId)
-          return { deck, exam: exam && exam.dueDate >= date ? exam : null }
+          return { deck, exam: planningService._examFor(exams.get(deck.subjectId), date) }
         })
         .map((candidate) => {
           const cadence = cadenceFor(candidate.deck.mastery, !!candidate.exam)
@@ -200,7 +207,10 @@ class StudyPlannerService {
           const cards = Math.min(deck.countDue(date), capacity(preferences.sessionMinutes))
           const needed = roundUp(Math.ceil((cards * secondsPerCard) / 60), 5)
           const duration = Math.min(preferences.sessionMinutes, Math.max(MIN_SESSION_MINUTES, needed))
-          const slot = findSlot(busy, from, toMinutes(preferences.endTime), duration)
+          // Préparation à une échéance : le créneau se termine au plus tard à l'heure de l'échéance (RM-07).
+          const dayEnd = toMinutes(preferences.endTime)
+          const until = exam?.dueDate === date ? Math.min(dayEnd, toMinutes(exam.dueTime)) : dayEnd
+          const slot = findSlot(busy, from, until, duration)
           if (!slot) continue
 
           deck.take(date, cards)
@@ -214,7 +224,7 @@ class StudyPlannerService {
             idSystem: deck.idSystem,
             name: deck.name,
             cards,
-            exam: exam ? { name: exam.name, dueDate: exam.dueDate } : null
+            exam: exam ? { name: exam.name, dueDate: exam.dueDate, dueTime: exam.dueTime } : null
           })
           if (deck.countDue(date) >= Math.min(FOLLOW_UP_MIN_CARDS, deck.total)) next.push(candidate)
         }
@@ -223,16 +233,43 @@ class StudyPlannerService {
     })
 
     proposals.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
+    // Identifiants stables pour cet aperçu ; `planId` (jeton signé, lié à l'utilisateur, qui expire) sert à confirmer.
+    proposals.forEach((proposal, index) => {
+      proposal.proposalId = `p${index + 1}`
+    })
+    const planId = proposals.length > 0 ? planToken.sign(userId, proposals) : null
     const remaining = (qualified) =>
       decks.filter((deck) => deck.qualified === qualified).reduce((total, deck) => total + deck.countReal(range[1]), 0)
-    return { proposals, unplacedCards: remaining(true), deferredCards: remaining(false) }
+    return { planId, proposals, unplacedCards: remaining(true), deferredCards: remaining(false) }
+  }
+
+  /**
+   * Horloge de référence du calcul : jour, heure et fuseau de l'étudiant.
+   *
+   * - Fuseau enregistré dans ses réglages de gamification (D14) : l'horloge du serveur fait foi, la date et l'heure
+   *   envoyées par le client sont ignorées (A16) et tous les jours calendaires sont lus dans ce fuseau (A05).
+   * - Sinon : la date et l'heure du client sont utilisées telles quelles (comportement historique, nécessaire aux
+   *   comptes sans fuseau et aux tests) ; un `timeZone` valide envoyé par le client sert alors à lire les dates de rappel.
+   *
+   * @param {number} userId
+   * @param {{date?: string, time?: string, timeZone?: string}} now
+   * @returns {Promise<{date: string, time: string, zone: string|null}>}
+   */
+  async _resolveClock(userId, now = {}) {
+    const stored = await getUserZone(userId)
+    const zone = stored || (isValidZone(now.timeZone) ? now.timeZone : null)
+    if (stored || (zone && !now.date && !now.time)) {
+      const local = inZone(new Date(), zone)
+      return { date: local.format('YYYY-MM-DD'), time: local.format('HH:mm'), zone }
+    }
+    return { date: now.date || dayjs().format('YYYY-MM-DD'), time: now.time || dayjs().format('HH:mm'), zone }
   }
 
   /**
    * Cartes dues d'ici la fin de la fenêtre, groupées par système possédé. Une carte jamais révisée ou
    * en retard est due aujourd'hui.
    */
-  async _findDueCards(userId, today, lastDay) {
+  async _findDueCards(userId, today, lastDay, zone = null) {
     const { systems, boxes } = await planningService._resolveUserLeitner(userId)
     if (!boxes?.length) return []
 
@@ -241,7 +278,7 @@ class StudyPlannerService {
       LeitnerCard.findAll({
         where: {
           idBox: boxIds,
-          [Op.or]: [{ next_review_at: null }, { next_review_at: { [Op.lte]: lastDay.endOf('day').toDate() } }]
+          [Op.or]: [{ next_review_at: null }, { next_review_at: { [Op.lte]: endOfDay(lastDay.format('YYYY-MM-DD'), zone) } }]
         },
         attributes: ['idBox', 'next_review_at']
       }),
@@ -264,7 +301,7 @@ class StudyPlannerService {
         const pending = cards
           .filter((c) => systemByBox.get(c.idBox) === system.idSystem)
           .map((c) => {
-            const due = c.next_review_at ? dayjs(c.next_review_at).format('YYYY-MM-DD') : todayStr
+            const due = c.next_review_at ? dayString(c.next_review_at, zone) : todayStr
             return { due: due < todayStr ? todayStr : due, level: levelByBox.get(c.idBox) || 1, projected: false }
           })
           .sort((a, b) => a.due.localeCompare(b.due))

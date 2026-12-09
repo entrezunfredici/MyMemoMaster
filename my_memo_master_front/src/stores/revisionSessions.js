@@ -55,6 +55,12 @@ export const useRevisionSessionStore = defineStore('revisionSessions', {
       }
     },
 
+    // Ajoute des séances déjà créées côté serveur (confirmation d'un plan), sans doublon si elles sont déjà là.
+    addSessions(list) {
+      const known = new Set(this.sessions.map((s) => s.id))
+      this.sessions.push(...list.filter((s) => !known.has(s.id)))
+    },
+
     // `silent` : pas de message de succès (création en série, un seul message à la fin).
     async createSession(payload, { silent = false } = {}) {
       try {

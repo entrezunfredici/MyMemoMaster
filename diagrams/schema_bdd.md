@@ -221,6 +221,13 @@ erDiagram
 | `LeitnerCard` | Carte individuelle avec compteurs de révision et dates |
 | `LeitnerSystemsUsers` | Table de partage : droits d'accès d'un utilisateur sur un système |
 
+### Planning de révision
+| Table | Rôle |
+|-------|------|
+| `StudyPreference` | Disponibilités de l'étudiant pour la proposition de séances (1:1 avec User) |
+| `RevisionSession` | Séance de révision planifiée (calendrier et to-do) |
+| `PlanConfirmation` | Trace d'une confirmation de plan réussie (`userId`, `idempotencyKey`, empreinte, séances créées) ; unique par (`userId`, `idempotencyKey`) ; purgée au bout de 7 jours (SP-05b) |
+
 ### Cartes mentales
 | Table | Rôle |
 |-------|------|
@@ -282,6 +289,7 @@ erDiagram
 | Question → testQuestions | CASCADE |
 | LeitnerCard → cardSystems | CASCADE |
 | LeitnerSystem → cardSystems | CASCADE |
+| User → PlanConfirmation | CASCADE |
 | LeitnerSystem → User | SET NULL (`idUser` nullable) |
 | Fields → FieldsType | SET NULL (`idType` nullable) |
 | Fields → units | SET NULL (`idUnit` nullable) |

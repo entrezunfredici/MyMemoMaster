@@ -380,3 +380,105 @@ describe('Rythme selon la maîtrise', () => {
   })
 })
 
+
+describe('Échéances (heure, examens multiples) et fuseau', () => {
+  const dayjs = require('dayjs')
+  const planner = require('../../services/StudyPlanner.service')
+
+  let examSeq = 0
+  // Crée une échéance sur la matière Maths ; retourne une fonction de nettoyage.
+  async function addExam(name, dueDate, dueTime = null) {
+    examSeq += 1
+    const occurrence = await createCourse(dueDate, '07:00', '08:00')
+    const exercise = await db.Test.create({ name: `Exercice ${examSeq}`, subjectId: mathsSubject, userId })
+    const deadline = await db.Deadline.create({
+      name, type: 'ds', occurrenceId: occurrence.id, dueDate, dueTime, testId: exercise.testId, createdBy: userId
+    })
+    return async () => {
+      await deadline.destroy()
+      await occurrence.destroy()
+    }
+  }
+
+  beforeAll(async () => {
+    await put(defaults)
+  })
+
+  test("examen le jour même à 19:00 - la séance de préparation se termine avant l'heure de l'échéance", async () => {
+    const cleanup = await addExam('DS maths', day(1), '19:00')
+    const data = await proposals()
+
+    const maths = data.proposals.find((p) => p.date === day(1) && p.name === 'Maths')
+    expect(maths).toMatchObject({ startTime: '18:00', exam: { name: 'DS maths', dueTime: '19:00' } })
+    expect(maths.endTime <= '19:00').toBe(true)
+    await cleanup()
+  })
+
+  test("examen le jour même, créneau trop court avant l'heure - aucune préparation proposée après l'examen", async () => {
+    const cleanup = await addExam('DS maths', day(1), '18:05') // une séance Maths dure au moins 10 min : 18:00–18:10 dépasserait
+    const data = await proposals()
+
+    expect(data.proposals.some((p) => p.date === day(1) && p.name === 'Maths')).toBe(false)
+    expect(data.proposals.some((p) => p.exam?.name === 'DS maths' && p.date === day(1))).toBe(false)
+    await cleanup()
+  })
+
+  test("examen sans heure le jour même - non proposé comme préparation ce jour-là (préparation finie la veille)", async () => {
+    const cleanup = await addExam('DS sans heure', day(1))
+    const data = await proposals()
+
+    expect(data.proposals.filter((p) => p.exam?.name === 'DS sans heure')).toEqual([])
+    await cleanup()
+  })
+
+  test("deux examens de la matière - une fois le premier passé, c'est le suivant qui compte", async () => {
+    const cleanups = [await addExam('DS 1', day(1)), await addExam('DS 2', day(3))]
+    const data = await proposals()
+
+    const early = data.proposals.filter((p) => p.name === 'Maths' && p.date <= day(2))
+    expect(early.length).toBeGreaterThan(0)
+    expect(early.every((p) => p.exam?.name === 'DS 2')).toBe(true)
+    // Après le deuxième examen, plus aucune échéance : les séances Maths ne portent plus d'examen.
+    expect(data.proposals.filter((p) => p.name === 'Maths' && p.date > day(3)).every((p) => p.exam === null)).toBe(true)
+    await Promise.all(cleanups.map((c) => c()))
+  })
+
+  test('paramètre timeZone invalide - 400 ; fuseau valide - 200', async () => {
+    expect((await get('/proposals', { timeZone: 'Pays/Inconnu' })).status).toBe(400)
+    expect((await get('/proposals', { timeZone: 'Europe/Paris', date: MONDAY, time: '08:00' })).status).toBe(200)
+    expect((await get('/proposals', { timeZone: ['Europe/Paris', 'Asia/Tokyo'] })).status).toBe(400)
+  })
+
+  test("fuseau enregistré (gamification) - l'horloge du serveur fait foi, la date envoyée par le client est ignorée", async () => {
+    const zone = 'Pacific/Kiritimati' // UTC+14 : le jour local diffère souvent de celui du serveur
+    await db.UserGamificationSettings.create({ userId, timezone: zone })
+    const localToday = dayjs().tz(zone).format('YYYY-MM-DD')
+
+    const data = (await get('/proposals', { date: MONDAY, time: '08:00' })).body.data
+
+    expect(data.proposals.length).toBeGreaterThan(0)
+    expect(data.proposals.every((p) => p.date !== MONDAY)).toBe(true)
+    // Au plus le lendemain du jour local (plage 18h–21h déjà passée aujourd'hui) : pas la date 2030 du client.
+    expect(data.proposals[0].date <= dayjs(localToday).add(1, 'day').format('YYYY-MM-DD')).toBe(true)
+    await db.UserGamificationSettings.destroy({ where: { userId } })
+  })
+
+  test('date de rappel lue dans le fuseau de l’étudiant - une carte due à 23h30 UTC change de jour selon le fuseau', async () => {
+    const system = await db.LeitnerSystem.create({ name: 'Fuseau', idUser: userId, subjectId: mathsSubject })
+    const box = await db.LeitnerBox.create({ level: 1, intervall: 86400, color: 1, idSystem: system.idSystem })
+    await db.LeitnerCard.create({ idBox: box.idBox, idQuestion: questionId, next_review_at: new Date('2030-03-05T23:30:00Z') })
+
+    const dueOn = async (zone, date) => {
+      const decks = await planner._findDueCards(userId, dayjs('2030-03-04'), dayjs('2030-03-10'), zone)
+      return decks.find((d) => d.name === 'Fuseau').countDue(date)
+    }
+    expect(await dueOn('Europe/Paris', '2030-03-05')).toBe(0) // 00h30 le 6 à Paris
+    expect(await dueOn('Europe/Paris', '2030-03-06')).toBe(1)
+    expect(await dueOn('America/New_York', '2030-03-05')).toBe(1) // 18h30 le 5 à New York
+    expect(await dueOn(null, '2030-03-10')).toBe(1)
+
+    await db.LeitnerCard.destroy({ where: { idBox: box.idBox } })
+    await box.destroy()
+    await system.destroy()
+  })
+})

@@ -92,6 +92,8 @@ router.get('/:id', authMiddleware, revisionSession.findOne)
  *         description: Séance créée avec succès.
  *       400:
  *         description: Données invalides.
+ *       409:
+ *         description: Le créneau chevauche une autre séance de révision de l'utilisateur.
  *       500:
  *         description: Erreur serveur.
  */
@@ -134,6 +136,8 @@ router.post('/', authMiddleware, revisionSessionValidators.create, validate, rev
  *         description: Données invalides.
  *       404:
  *         description: Séance introuvable.
+ *       409:
+ *         description: Le nouveau créneau chevauche une autre séance de révision de l'utilisateur.
  *       500:
  *         description: Erreur serveur.
  */

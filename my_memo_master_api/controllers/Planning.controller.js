@@ -1,5 +1,6 @@
 const planningService = require('../services/Planning.service')
 const studyPlannerService = require('../services/StudyPlanner.service')
+const planConfirmationService = require('../services/PlanConfirmation.service')
 const logger = require('../helpers/logger')
 
 exports.getLoad = async (req, res) => {
@@ -45,11 +46,33 @@ exports.savePreferences = async (req, res) => {
 
 exports.getProposals = async (req, res) => {
   try {
-    const { date, time } = req.query
-    const data = await studyPlannerService.getProposals(req.user.id, { date, time })
+    const { date, time, timeZone } = req.query
+    const data = await studyPlannerService.getProposals(req.user.id, { date, time, timeZone })
     res.status(200).send({ message: 'Propositions calculées avec succès.', data })
   } catch (error) {
     logger.error(error?.message || error)
     res.status(500).send({ message: 'Erreur lors de la proposition des séances.' })
   }
 }
+
+// Erreurs attendues du service (400, 409) : message en français, et diagnostic des créneaux en conflit pour un 409.
+exports.confirm = async (req, res) => {
+  try {
+    const { planId, selectedProposalIds, idempotencyKey } = req.body
+    const { sessions, replayed } = await planConfirmationService.confirm(req.user.id, { planId, selectedProposalIds, idempotencyKey })
+    const count = sessions.length
+    const message = replayed
+      ? 'Ces séances étaient déjà enregistrées.'
+      : count > 1
+        ? `${count} séances de révision enregistrées.`
+        : 'Séance de révision enregistrée.'
+    res.status(replayed ? 200 : 201).send({ message, data: { sessions, replayed } })
+  } catch (error) {
+    if ([400, 409].includes(error?.statusCode)) {
+      return res.status(error.statusCode).send({ message: error.message, ...(error.conflicts ? { conflicts: error.conflicts } : {}) })
+    }
+    logger.error(error?.message || error)
+    res.status(500).send({ message: 'Erreur lors de la confirmation du plan de révision.' })
+  }
+}
+

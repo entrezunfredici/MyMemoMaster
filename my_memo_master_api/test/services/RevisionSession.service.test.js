@@ -1,5 +1,6 @@
 jest.mock('../../models/index', () => ({
-  instance: { sync: jest.fn() },
+  // Transaction simulée : exécute le travail avec un objet transaction factice.
+  instance: { sync: jest.fn(), getDialect: () => 'sqlite', transaction: jest.fn((work) => work({ id: 'tx' })) },
   User: {},
   LeitnerSystem: {},
   Test: {},
@@ -116,7 +117,8 @@ describe('RevisionSession Service', () => {
       })
 
       expect(models.RevisionSession.create).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: 1 })
+        expect.objectContaining({ userId: 1 }),
+        { transaction: { id: 'tx' } }
       )
       expect(result).toEqual(mockSession)
     })
@@ -130,7 +132,7 @@ describe('RevisionSession Service', () => {
 
       const result = await RevisionSessionService.update(1, 1, { name: 'Révision physique' })
 
-      expect(mockSession.update).toHaveBeenCalledWith({ name: 'Révision physique' })
+      expect(mockSession.update).toHaveBeenCalledWith({ name: 'Révision physique' }, { transaction: { id: 'tx' } })
       expect(result).toBeTruthy()
     })
 
@@ -140,6 +142,63 @@ describe('RevisionSession Service', () => {
       const result = await RevisionSessionService.update(99, 1, { name: 'X' })
 
       expect(result).toBeNull()
+    })
+  })
+
+  // ── chevauchement (RM-04) ─────────────────────────────────────────────────
+  describe('chevauchement de créneaux', () => {
+    const existing = (id, startTime, endTime, name = 'Autre séance') => ({ id, name, startTime, endTime })
+    const slot = (startTime, endTime) => ({ name: 'Nouvelle', date: TODAY, startTime, endTime })
+
+    beforeEach(() => {
+      models.RevisionSession.create.mockResolvedValue(mockSession)
+      models.RevisionSession.findAll.mockResolvedValue([existing(5, '10:00:00', '11:00:00')])
+    })
+
+    it('refuse (409) une séance qui empiète sur une autre, avec un message en français', async () => {
+      await expect(RevisionSessionService.create(1, slot('10:30', '11:30'))).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('Autre séance')
+      })
+      expect(models.RevisionSession.create).not.toHaveBeenCalled()
+    })
+
+    it('refuse une séance qui en contient une autre', async () => {
+      await expect(RevisionSessionService.create(1, slot('09:00', '12:00'))).rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it('accepte deux séances contiguës (intervalles demi-ouverts)', async () => {
+      await RevisionSessionService.create(1, slot('11:00', '11:30'))
+      await RevisionSessionService.create(1, slot('09:30', '10:00'))
+      expect(models.RevisionSession.create).toHaveBeenCalledTimes(2)
+    })
+
+    it('ne contrôle que les séances du même utilisateur et du même jour (requête filtrée)', async () => {
+      await RevisionSessionService.create(7, slot('12:00', '12:30'))
+      expect(models.RevisionSession.findAll).toHaveBeenCalledWith({ where: { userId: 7, date: TODAY }, transaction: { id: 'tx' } })
+    })
+
+    it("à la modification, ignore la séance elle-même mais refuse l'empiètement sur une autre", async () => {
+      const own = { ...mockSession, id: 1, date: TODAY, startTime: '10:00:00', endTime: '11:00:00', update: jest.fn() }
+      own.reload = jest.fn().mockResolvedValue(own)
+      models.RevisionSession.findOne.mockResolvedValue(own)
+      models.RevisionSession.findAll.mockResolvedValue([existing(1, '10:00:00', '11:00:00'), existing(5, '12:00:00', '13:00:00')])
+
+      await RevisionSessionService.update(1, 1, { endTime: '11:30' }) // agrandit sa propre plage : autorisé
+      expect(own.update).toHaveBeenCalledWith({ endTime: '11:30' }, { transaction: { id: 'tx' } })
+
+      await expect(RevisionSessionService.update(1, 1, { endTime: '12:30' })).rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it("à la modification, ne contrôle rien si ni la date ni les heures ne changent", async () => {
+      const own = { ...mockSession, id: 1, update: jest.fn() }
+      own.reload = jest.fn().mockResolvedValue(own)
+      models.RevisionSession.findOne.mockResolvedValue(own)
+      models.RevisionSession.findAll.mockClear()
+
+      await RevisionSessionService.update(1, 1, { name: 'Renommée' })
+
+      expect(models.RevisionSession.findAll).not.toHaveBeenCalled()
     })
   })
 

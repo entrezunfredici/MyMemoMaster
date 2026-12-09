@@ -150,6 +150,7 @@ async function cleanup() {
     const systems = await db.LeitnerSystem.findAll({ where: { idUser: inList(userIds) }, attributes: ['idSystem'], raw: true })
     const systemIds = ids(systems, 'idSystem')
     await db.LeitnerReviewSession.destroy({ where: { userId: inList(userIds) } })
+    await db.PlanConfirmation.destroy({ where: { userId: inList(userIds) } })
     await db.RevisionSession.destroy({ where: { userId: inList(userIds) } })
     if (systemIds.length) {
       const boxes = await db.LeitnerBox.findAll({ where: { idSystem: inList(systemIds) }, attributes: ['idBox'], raw: true })

@@ -170,7 +170,7 @@ describe('Rythme de révision observé', () => {
 
 describe('Propositions de séances', () => {
   test('sans système : rien à proposer', async () => {
-    expect(await planner.getProposals(userId, MORNING)).toEqual({ proposals: [], unplacedCards: 0, deferredCards: 0 })
+    expect(await planner.getProposals(userId, MORNING)).toEqual({ planId: null, proposals: [], unplacedCards: 0, deferredCards: 0 })
   })
 
   test('système sans carte due : rien à proposer', async () => {
@@ -184,6 +184,7 @@ describe('Propositions de séances', () => {
 
     // 6 cartes × 30 s = 3 min → arrondi à 5 → plancher de 10 min
     expect(proposals[0]).toEqual({
+      proposalId: 'p1',
       date: MONDAY,
       startTime: '18:00',
       endTime: '18:10',

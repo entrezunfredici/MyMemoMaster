@@ -220,7 +220,7 @@ describe('getPriorities', () => {
     const items = leitnerItems(await planningService.getPriorities(1))
 
     expect(items.map((i) => i.name)).toEqual(['Histoire', 'Maths', 'Anglais'])
-    expect(items[0].exam).toEqual({ name: 'DS histoire', type: 'ds', dueDate: inDays(3), daysUntil: 3 })
+    expect(items[0].exam).toEqual({ name: 'DS histoire', type: 'ds', dueDate: inDays(3), dueTime: null, daysUntil: 3 })
     expect(items[2].exam).toBeNull()
   })
 
@@ -265,5 +265,52 @@ describe('getPriorities', () => {
 
     expect(result.overdue).toEqual([])
     expect(result.today).toEqual([])
+  })
+})
+
+// ── Échéances par matière, résolues jour par jour (SP-03) ────────────────────
+describe('_examsListBySubject / _examFor', () => {
+  const deadline = (name, dueDate, dueTime, subjectId = 7) => ({ name, type: 'ds', dueDate, dueTime, test: { subjectId } })
+  const examsOf = (...deadlines) => planningService._examsListBySubject(deadlines).get(7)
+
+  it('conserve toutes les échéances de la matière, triées par date puis heure, heure au format HH:MM', () => {
+    const list = examsOf(deadline('B', '2030-03-10', '14:00:00'), deadline('A', '2030-03-05', null), deadline('C', '2030-03-10', '09:00:00'))
+    expect(list.map((e) => e.name)).toEqual(['A', 'C', 'B'])
+    expect(list[1].dueTime).toBe('09:00')
+    expect(list[0].dueTime).toBeNull()
+  })
+
+  it('ignore une échéance sans exercice (donc sans matière)', () => {
+    const map = planningService._examsListBySubject([{ name: 'X', type: 'ds', dueDate: '2030-03-05', dueTime: null, test: null }])
+    expect(map.size).toBe(0)
+  })
+
+  it("retient l'échéance suivante une fois la première passée", () => {
+    const list = examsOf(deadline('Premier', '2030-03-05', null), deadline('Second', '2030-03-09', null))
+    expect(planningService._examFor(list, '2030-03-04')).toMatchObject({ name: 'Premier', daysUntil: 1 })
+    expect(planningService._examFor(list, '2030-03-05')).toMatchObject({ name: 'Second', daysUntil: 4 })
+    expect(planningService._examFor(list, '2030-03-09')).toBeNull()
+  })
+
+  it("le jour même, une échéance sans heure n'est pas une préparation (fin de préparation la veille)", () => {
+    expect(planningService._examFor(examsOf(deadline('Jour J', '2030-03-05', null)), '2030-03-05')).toBeNull()
+  })
+
+  it("le jour même, une échéance avec une heure reste une préparation, l'heure est conservée", () => {
+    expect(planningService._examFor(examsOf(deadline('Jour J', '2030-03-05', '09:00:00')), '2030-03-05')).toMatchObject({
+      name: 'Jour J',
+      dueTime: '09:00',
+      daysUntil: 0
+    })
+  })
+
+  it("ignore une échéance hors de la fenêtre de 14 jours, mesurée depuis le jour de la séance", () => {
+    const list = examsOf(deadline('Loin', '2030-03-30', null))
+    expect(planningService._examFor(list, '2030-03-10')).toBeNull()
+    expect(planningService._examFor(list, '2030-03-16')).toMatchObject({ daysUntil: 14 })
+  })
+
+  it('sans échéance : null', () => {
+    expect(planningService._examFor(undefined, '2030-03-05')).toBeNull()
   })
 })
