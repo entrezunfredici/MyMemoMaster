@@ -237,7 +237,7 @@ class StudyPlannerService {
     proposals.forEach((proposal, index) => {
       proposal.proposalId = `p${index + 1}`
     })
-    const planId = proposals.length > 0 ? planToken.sign(userId, proposals) : null
+    const planId = proposals.length > 0 ? planToken.sign(userId, proposals, { zone }) : null
     const remaining = (qualified) =>
       decks.filter((deck) => deck.qualified === qualified).reduce((total, deck) => total + deck.countReal(range[1]), 0)
     return { planId, proposals, unplacedCards: remaining(true), deferredCards: remaining(false) }

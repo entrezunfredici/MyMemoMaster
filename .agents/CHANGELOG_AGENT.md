@@ -14577,3 +14577,9 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Non vérifié** : verrou `pg_advisory_xact_lock` et migration sur PostgreSQL (tests sur SQLite uniquement) ; interface non regardée dans un navigateur.
 **Dette** : fenêtre résiduelle entre la relecture des cours et l'insertion (aucun verrou commun avec les calendriers de groupe) ; pas d'`AuditLog` ni de métrique Prometheus sur les confirmations ; A17/D15 laissée en l'état ; `helpers/badges/zone.js` toujours à déplacer.
 
+
+## [2026-12-09] [FIX] Retours de test : créneau passé sans fuseau enregistré, suppression d'un système avec historique, double clic
+**Modifié** : `helpers/planPreviewToken.js` (`sign(..., {zone})`, `verify` renvoie `zone`), `services/StudyPlanner.service.js` (signe le fuseau), `services/PlanConfirmation.service.js` (`_revalidate` utilise le fuseau enregistré, sinon celui de l'aperçu), `services/LeitnerSystem.service.js` (`delete` transactionnel : lots IA, cartes IA, historique de révision, puis système ; `AiUsageLog.idBatch` mis à NULL), `CalendarProposalModalComponent.vue` (`accept()` sort si `busy`).
+**Tests** : `planning.confirm.test.js` (+2), `planPreviewToken.test.js` (+1), `LeitnerSystem.service.test.js` (delete : 3 cas), nouveau `test/bdd/leitnerSystem.delete.test.js` (contraintes réelles). API : 162 suites / 3504 tests, ESLint propre.
+**Hypothèses** : supprimer un système supprime son historique de révision (voir DECISIONS) ; un compte sans aucun fuseau garde l'ancien comportement (pas de contrôle de créneau passé).
+**Non vérifié** : suppression sous PostgreSQL (les contraintes sont les mêmes en principe) ; la suite front complète n'a pas été relancée (seuls les 12 tests de la modale l'ont été).

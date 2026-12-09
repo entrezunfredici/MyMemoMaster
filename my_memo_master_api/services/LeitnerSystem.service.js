@@ -1,4 +1,16 @@
-const { LeitnerSystem, LeitnerBox, LeitnerSystemsUsers, Subject, Tag, instance } = require('../models/index')
+const {
+  LeitnerSystem,
+  LeitnerBox,
+  LeitnerSystemsUsers,
+  LeitnerReviewSession,
+  AiGenerationBatch,
+  AiGeneratedCard,
+  AiUsageLog,
+  Subject,
+  Tag,
+  instance
+} = require('../models/index')
+const { Op } = require('sequelize')
 const rightsCache = require('../helpers/leitnerRightsCache')
 
 // CHOIX: valeurs de répétition espacée réelles (1j/3j/7j/14j/30j) plutôt que les
@@ -107,11 +119,23 @@ class LeitnerSystemService {
 
   async delete(id, idUser) {
     const system = await LeitnerSystem.findByPk(id)
-    if (system && system.idUser === idUser) {
-      await system.destroy()
-      return true
-    }
-    return false
+    if (!system || system.idUser !== idUser) return false
+
+    // Les tables d'historique (révisions, lots de génération IA) n'ont pas de suppression en cascade : sans ce
+    // nettoyage, un système qui en possède ne pouvait pas être supprimé (contrainte de clé étrangère, erreur 500).
+    // Les journaux de consommation IA sont conservés (leur lien vers le lot est simplement vidé).
+    await instance.transaction(async (transaction) => {
+      const batches = await AiGenerationBatch.findAll({ where: { idSystem: system.idSystem }, attributes: ['id'], transaction })
+      const batchIds = batches.map((b) => b.id)
+      if (batchIds.length) {
+        await AiUsageLog.update({ idBatch: null }, { where: { idBatch: { [Op.in]: batchIds } }, transaction })
+        await AiGeneratedCard.destroy({ where: { idBatch: { [Op.in]: batchIds } }, transaction })
+        await AiGenerationBatch.destroy({ where: { id: { [Op.in]: batchIds } }, transaction })
+      }
+      await LeitnerReviewSession.destroy({ where: { idSystem: system.idSystem }, transaction })
+      await system.destroy({ transaction })
+    })
+    return true
   }
 }
 

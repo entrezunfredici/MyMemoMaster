@@ -273,6 +273,24 @@ describe('plan devenu inapplicable (409, tout ou rien)', () => {
     expectConflict(res, 'p1', 'PAST_SLOT')
   })
 
+  test("créneau déjà passé sans fuseau enregistré - refusé grâce au fuseau signé dans l'aperçu", async () => {
+    const slot = { proposalId: 'p1', date: '2020-01-01', startTime: '18:00', endTime: '18:20', idSystem: histoire.idSystem, name: 'Histoire', cards: 40 }
+    const stale = planToken.sign(userId, [slot], { zone: 'Europe/Paris' })
+
+    const res = await confirm({ planId: stale, selectedProposalIds: ['p1'], idempotencyKey: newKey() })
+
+    expectConflict(res, 'p1', 'PAST_SLOT')
+    expect(await sessionCount()).toBe(0)
+  })
+
+  test('aperçu demandé avec un fuseau du navigateur - le jeton le porte, un créneau futur reste accepté', async () => {
+    const { planId } = (await authed(request(app).get(`${BASE}/planning/proposals`)).query({ date: MONDAY, time: '08:00', timeZone: 'America/Los_Angeles' })).body.data
+    expect(planToken.verify(userId, planId).zone).toBe('America/Los_Angeles')
+
+    const ok = await confirm({ planId, selectedProposalIds: ['p1'], idempotencyKey: newKey() })
+    expect(ok.status).toBe(201)
+  })
+
   test('rejouer le même aperçu après une première confirmation - les créneaux sont déjà pris, aucun doublon', async () => {
     const { planId } = await preview()
     await confirm({ planId, selectedProposalIds: ['p1'], idempotencyKey: newKey() })

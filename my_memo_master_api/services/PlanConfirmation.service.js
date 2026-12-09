@@ -50,7 +50,7 @@ class PlanConfirmationService {
     const replay = await this._findReplay(userId, idempotencyKey, fingerprint)
     if (replay) return replay
 
-    const { proposals } = planToken.verify(userId, planId)
+    const { proposals, zone: previewZone } = planToken.verify(userId, planId)
     const chosen = this._select(proposals, selectedProposalIds)
 
     try {
@@ -59,7 +59,7 @@ class PlanConfirmationService {
         const again = await this._findReplay(userId, idempotencyKey, fingerprint, transaction)
         if (again) return again
 
-        const conflicts = await this._revalidate(userId, chosen, transaction)
+        const conflicts = await this._revalidate(userId, chosen, transaction, previewZone)
         if (conflicts.length > 0) {
           throw httpError(409, "Le plan n'est plus applicable : recalculez-le ou retirez les créneaux concernés.", { conflicts })
         }
@@ -121,7 +121,7 @@ class PlanConfirmationService {
    *
    * @returns {Promise<Array<{proposalId: string, reason: string, message: string}>>} un conflit au plus par proposition
    */
-  async _revalidate(userId, chosen, transaction) {
+  async _revalidate(userId, chosen, transaction, previewZone = null) {
     const dates = chosen.map((p) => p.date).sort()
     const [preferences, zone, systems, sessions, courses] = await Promise.all([
       StudyPlannerService.getPreferences(userId),
@@ -131,8 +131,10 @@ class PlanConfirmationService {
       StudyPlannerService._findCourses(userId, [dates[0], dates[dates.length - 1]])
     ])
     const ownedSystems = new Set(systems.map((s) => s.idSystem))
-    // Sans fuseau enregistré, l'heure du client a servi au calcul : la comparer à celle du serveur donnerait de faux conflits.
-    const now = zone ? inZone(new Date(), zone) : null
+    // Fuseau enregistré, sinon celui de l'aperçu (signé dans le jeton) : l'heure est toujours lue par le serveur dans un
+    // fuseau connu. Sans aucun fuseau, on ne compare pas (l'heure du client a servi au calcul : faux conflits possibles).
+    const effectiveZone = zone || previewZone
+    const now = effectiveZone ? inZone(new Date(), effectiveZone) : null
 
     const conflicts = []
     const accepted = []

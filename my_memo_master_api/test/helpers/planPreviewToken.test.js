@@ -15,6 +15,12 @@ describe('planPreviewToken', () => {
     expect(back[0]).toEqual({ proposalId: 'p1', date: '2030-03-04', startTime: '18:00', endTime: '18:20', idSystem: 3, name: 'Histoire', cards: 40 })
   })
 
+  test("le fuseau de l'aperçu est signé dans le jeton ; absent ou invalide, il vaut null", () => {
+    expect(planToken.verify(7, planToken.sign(7, proposals, { zone: 'Europe/Paris' })).zone).toBe('Europe/Paris')
+    expect(planToken.verify(7, planToken.sign(7, proposals)).zone).toBeNull()
+    expect(planToken.verify(7, planToken.sign(7, proposals, { zone: 'Pas/UneZone' })).zone).toBeNull()
+  })
+
   test("aperçu d'un autre utilisateur - refusé comme un aperçu invalide (pas de fuite)", () => {
     expect(() => planToken.verify(8, planToken.sign(7, proposals))).toThrow(expect.objectContaining({ statusCode: 400 }))
   })

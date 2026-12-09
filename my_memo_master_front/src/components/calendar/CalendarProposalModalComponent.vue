@@ -187,6 +187,7 @@ async function save() {
 // Confirmation en lot, tout ou rien : le serveur revalide chaque créneau (cours ajouté, disponibilités changées, créneau
 // pris...). En cas de conflit, rien n'est créé : le diagnostic est affiché et l'étudiant recalcule.
 async function accept() {
+  if (busy.value) return
   busy.value = true
   conflicts.value = []
   confirmError.value = ''

@@ -196,6 +196,7 @@ La todo list affiche uniquement les **RevisionSessions** dont `date = aujourd'hu
 ## Fuseau horaire
 
 Le planning calcule les jours dans le fuseau enregistré dans les réglages de gamification (`UserGamificationSettings.timezone`) ; à défaut, dans celui du serveur (date et heure du client pour les propositions).
+À la confirmation d'un plan, le fuseau enregistré prime ; sinon le serveur utilise celui de l'aperçu (signé dans `planId`) pour refuser un créneau déjà passé (`PAST_SLOT`).
 
 ---
 
