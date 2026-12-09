@@ -1,3 +1,4 @@
+const { Op } = require('sequelize')
 const { LeitnerReviewSession, LeitnerSystem } = require('../models/index')
 const revisionSessionService = require('./RevisionSession.service')
 const { emit: emitBadgeEvent } = require('../helpers/badges/badgeEvents')
@@ -16,7 +17,17 @@ class LeitnerReviewSessionService {
    */
   async create(data) {
     const { userId, idSystem, cardsReviewed, durationSeconds, completed = true } = data
-    const session = await LeitnerReviewSession.create({ userId, idSystem, cardsReviewed, durationSeconds, completed })
+    // Instantané du système (nom, matière) : l'historique reste lisible si le système est supprimé plus tard.
+    const system = await LeitnerSystem.findByPk(idSystem, { attributes: ['name', 'subjectId'] })
+    const session = await LeitnerReviewSession.create({
+      userId,
+      idSystem,
+      cardsReviewed,
+      durationSeconds,
+      completed,
+      systemName: system?.name ?? null,
+      subjectId: system?.subjectId ?? null
+    })
     if (completed) {
       await revisionSessionService.validateMatchingSessions({ userId, idSystem })
     }
@@ -28,21 +39,20 @@ class LeitnerReviewSessionService {
   /**
    * Sessions de l'utilisateur, éventuellement filtrées par matière (via le
    * système Leitner rattaché) — même filtre que celui utilisé pour les KPI
-   * personnels restreints aux matières consenties.
+   * personnels restreints aux matières consenties. Les séances dont le système a
+   * été supprimé sont conservées : leur matière est celle de l'instantané.
    *
    * @param {number} userId
    * @param {number[]} [subjectIds] - si fourni, restreint aux systèmes de ces matières
    * @returns {LeitnerReviewSession[]}
    */
   async findByUser(userId, subjectIds) {
-    const include = [{
-      model: LeitnerSystem,
-      as: 'system',
-      attributes: [],
-      required: true,
-      ...(subjectIds ? { where: { subjectId: subjectIds } } : {})
-    }]
-    return await LeitnerReviewSession.findAll({ where: { userId }, include })
+    const include = [{ model: LeitnerSystem, as: 'system', attributes: [], required: false }]
+    const where = { userId }
+    if (subjectIds) {
+      where[Op.or] = [{ '$system.subjectId$': { [Op.in]: subjectIds } }, { idSystem: null, subjectId: { [Op.in]: subjectIds } }]
+    }
+    return await LeitnerReviewSession.findAll({ where, include })
   }
 }
 

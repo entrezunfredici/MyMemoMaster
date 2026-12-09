@@ -121,9 +121,10 @@ class LeitnerSystemService {
     const system = await LeitnerSystem.findByPk(id)
     if (!system || system.idUser !== idUser) return false
 
-    // Les tables d'historique (révisions, lots de génération IA) n'ont pas de suppression en cascade : sans ce
-    // nettoyage, un système qui en possède ne pouvait pas être supprimé (contrainte de clé étrangère, erreur 500).
-    // Les journaux de consommation IA sont conservés (leur lien vers le lot est simplement vidé).
+    // Les lots de génération IA n'ont pas de suppression en cascade : sans ce nettoyage, un système qui en possède
+    // ne pouvait pas être supprimé (contrainte de clé étrangère, erreur 500). Les journaux de consommation IA sont
+    // conservés (leur lien vers le lot est simplement vidé). L'historique de révision est lui aussi conservé,
+    // pour tous les utilisateurs du système : il est détaché (`idSystem` vide) avec le nom et la matière du moment.
     await instance.transaction(async (transaction) => {
       const batches = await AiGenerationBatch.findAll({ where: { idSystem: system.idSystem }, attributes: ['id'], transaction })
       const batchIds = batches.map((b) => b.id)
@@ -132,7 +133,10 @@ class LeitnerSystemService {
         await AiGeneratedCard.destroy({ where: { idBatch: { [Op.in]: batchIds } }, transaction })
         await AiGenerationBatch.destroy({ where: { id: { [Op.in]: batchIds } }, transaction })
       }
-      await LeitnerReviewSession.destroy({ where: { idSystem: system.idSystem }, transaction })
+      await LeitnerReviewSession.update(
+        { idSystem: null, systemName: system.name ?? null, subjectId: system.subjectId ?? null },
+        { where: { idSystem: system.idSystem }, transaction }
+      )
       await system.destroy({ transaction })
     })
     return true

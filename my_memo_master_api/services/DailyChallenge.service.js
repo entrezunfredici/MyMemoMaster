@@ -35,8 +35,8 @@ class DailyChallengeService {
       LeitnerSystem.findAll({ where: { idUser: userId }, attributes: ['idSystem', 'subjectId'], raw: true }),
       LeitnerReviewSession.findAll({
         where: { userId },
-        attributes: ['completedAt'],
-        include: [{ model: LeitnerSystem, as: 'system', attributes: ['subjectId'], required: true }]
+        attributes: ['completedAt', 'subjectId'],
+        include: [{ model: LeitnerSystem, as: 'system', attributes: ['subjectId'], required: false }]
       }),
       TestResult.findAll({
         where: { userId },
@@ -61,7 +61,7 @@ class DailyChallengeService {
       if (!practices.has(subjectId)) practices.set(subjectId, [])
       practices.get(subjectId).push(new Date(at))
     }
-    sessions.forEach((session) => add(session.system?.subjectId, session.completedAt))
+    sessions.forEach((session) => add(session.system?.subjectId ?? session.subjectId, session.completedAt))
     results.forEach((result) => {
       if (!result.test?.classGroups?.length) add(result.test?.subjectId, result.completedAt)
     })

@@ -1,4 +1,5 @@
 const dayjs = require('dayjs')
+const { Op } = require('sequelize')
 const kpiService = require('../../services/Kpi.service')
 const badgeService = require('../../services/Badge.service')
 const gamificationProfileService = require('../../services/GamificationProfile.service')
@@ -173,10 +174,15 @@ describe('KpiService', () => {
       // Le filtre par matière consentie doit être répercuté sur la requête Leitner
       // (via le système rattaché) et sur la requête cartes mentales (via la carte
       // rattachée), pas seulement sur les exercices.
-      expect(LeitnerReviewSession.findAll).toHaveBeenCalledWith(expect.objectContaining({
-        where: { userId: 1 },
-        include: [expect.objectContaining({ where: { subjectId: [1] } })]
-      }))
+      // Les séances dont le système a été supprimé restent comptées via leur matière conservée.
+      expect(LeitnerReviewSession.findAll).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: 1,
+            [Op.or]: [{ '$system.subjectId$': { [Op.in]: [1] } }, { idSystem: null, subjectId: { [Op.in]: [1] } }]
+          }
+        })
+      )
       expect(MindMapViewSession.findAll).toHaveBeenCalledWith(expect.objectContaining({
         where: { userId: 1 },
         include: [expect.objectContaining({ where: { subjectId: [1] } })]

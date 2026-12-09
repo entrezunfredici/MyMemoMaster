@@ -142,8 +142,8 @@ class BadgeService {
       }),
       LeitnerReviewSession.findAll({
         where: { userId },
-        attributes: ['cardsReviewed'],
-        include: [{ model: LeitnerSystem, as: 'system', attributes: ['subjectId'], required: true }]
+        attributes: ['cardsReviewed', 'subjectId'],
+        include: [{ model: LeitnerSystem, as: 'system', attributes: ['subjectId'], required: false }]
       }),
       LeitnerSystem.findAll({
         where: { idUser: userId },
@@ -191,7 +191,7 @@ class BadgeService {
     const today = dayString(now, raw.zone)
     const inScope = (subjectId) => !subjectIds || subjectIds.includes(subjectId)
     const testResults = raw.testResults.filter((r) => inScope(r.test?.subjectId))
-    const leitnerSessions = raw.leitnerSessions.filter((s) => inScope(s.system?.subjectId))
+    const leitnerSessions = raw.leitnerSessions.filter((s) => inScope(s.system?.subjectId ?? s.subjectId))
     const systems = raw.systems.filter((s) => inScope(s.subject?.subjectId))
 
     const streak = computeStreakDetails(raw.dates, today)
@@ -228,7 +228,7 @@ class BadgeService {
         privateResults.filter((r) => r.total >= MIN_QUESTIONS_FOR_PERFECT && r.score >= r.total),
         (r) => r.test?.subjectId
       ),
-      subjectsLeitnerSessions: uniqueSubjects(leitnerSessions, (s) => s.system?.subjectId),
+      subjectsLeitnerSessions: uniqueSubjects(leitnerSessions, (s) => s.system?.subjectId ?? s.subjectId),
       subjectsMastered: uniqueSubjects(masteredSystems, (s) => s.subject?.subjectId),
       streakCurrent: streak.current,
       streakBest: streak.best,

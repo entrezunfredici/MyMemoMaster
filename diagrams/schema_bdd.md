@@ -291,6 +291,7 @@ erDiagram
 | LeitnerSystem → cardSystems | CASCADE |
 | User → PlanConfirmation | CASCADE |
 | LeitnerSystem → User | SET NULL (`idUser` nullable) |
+| LeitnerSystem → LeitnerReviewSession | SET NULL (`idSystem` nullable ; `systemName` et `subjectId` conservent le nom et la matière : l'historique de révision survit à la suppression du système) |
 | Fields → FieldsType | SET NULL (`idType` nullable) |
 | Fields → units | SET NULL (`idUnit` nullable) |
 

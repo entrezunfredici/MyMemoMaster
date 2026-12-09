@@ -32,7 +32,7 @@ jest.mock('../../models/index', () => ({
     findOne: jest.fn(),
     upsert: jest.fn()
   },
-  LeitnerReviewSession: { destroy: jest.fn() },
+  LeitnerReviewSession: { update: jest.fn() },
   AiGenerationBatch: { findAll: jest.fn(), destroy: jest.fn() },
   AiGeneratedCard: { destroy: jest.fn() },
   AiUsageLog: { update: jest.fn() },
@@ -213,7 +213,7 @@ describe('LeitnerSystemService', () => {
   })
 
   test('delete - utilisateur propriétaire - supprime et retourne true', async () => {
-    const mockSystem = { idSystem: 1, idUser: 2, destroy: jest.fn() }
+    const mockSystem = { idSystem: 1, idUser: 2, name: 'Histoire', subjectId: 4, destroy: jest.fn() }
     LeitnerSystem.findByPk.mockResolvedValue(mockSystem)
     instance.transaction.mockImplementation((work) => work(mockTransaction))
     AiGenerationBatch.findAll.mockResolvedValue([])
@@ -221,13 +221,17 @@ describe('LeitnerSystemService', () => {
     const result = await LeitnerSystemService.delete(1, 2)
 
     expect(LeitnerSystem.findByPk).toHaveBeenCalledWith(1)
-    expect(LeitnerReviewSession.destroy).toHaveBeenCalledWith({ where: { idSystem: 1 }, transaction: mockTransaction })
+    // L'historique de révision est détaché (nom et matière conservés), jamais supprimé.
+    expect(LeitnerReviewSession.update).toHaveBeenCalledWith(
+      { idSystem: null, systemName: 'Histoire', subjectId: 4 },
+      { where: { idSystem: 1 }, transaction: mockTransaction }
+    )
     expect(mockSystem.destroy).toHaveBeenCalledWith({ transaction: mockTransaction })
     expect(AiGenerationBatch.destroy).not.toHaveBeenCalled()
     expect(result).toBe(true)
   })
 
-  test('delete - système avec lots IA - détache les journaux, supprime cartes IA et lots avant le système', async () => {
+  test('delete - système avec lots IA - détache les journaux, supprime cartes IA et lots, détache l\'historique, puis supprime le système', async () => {
     const order = []
     const mockSystem = { idSystem: 1, idUser: 2, destroy: jest.fn(async () => order.push('system')) }
     LeitnerSystem.findByPk.mockResolvedValue(mockSystem)
@@ -236,7 +240,7 @@ describe('LeitnerSystemService', () => {
     AiUsageLog.update.mockImplementation(async () => order.push('usage'))
     AiGeneratedCard.destroy.mockImplementation(async () => order.push('cards'))
     AiGenerationBatch.destroy.mockImplementation(async () => order.push('batches'))
-    LeitnerReviewSession.destroy.mockImplementation(async () => order.push('reviews'))
+    LeitnerReviewSession.update.mockImplementation(async () => order.push('reviews'))
 
     const result = await LeitnerSystemService.delete(1, 2)
 

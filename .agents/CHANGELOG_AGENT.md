@@ -14583,3 +14583,10 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Tests** : `planning.confirm.test.js` (+2), `planPreviewToken.test.js` (+1), `LeitnerSystem.service.test.js` (delete : 3 cas), nouveau `test/bdd/leitnerSystem.delete.test.js` (contraintes réelles). API : 162 suites / 3504 tests, ESLint propre.
 **Hypothèses** : supprimer un système supprime son historique de révision (voir DECISIONS) ; un compte sans aucun fuseau garde l'ancien comportement (pas de contrôle de créneau passé).
 **Non vérifié** : suppression sous PostgreSQL (les contraintes sont les mêmes en principe) ; la suite front complète n'a pas été relancée (seuls les 12 tests de la modale l'ont été).
+
+## [2026-12-09] [IMP] Historique de révision conservé à la suppression d'un système
+**Créé** : migration `20261209000002-keep-review-history-on-system-delete.js` (up/down vérifiés sur SQLite jetable : instantané rétro-rempli, SET NULL effectif, down propre).
+**Modifié** : `models/LeitnerReviewSession.model.js` (`idSystem` nullable SET NULL, `systemName`, `subjectId`), `services/LeitnerReviewSession.service.js` (instantané à la création, `findByUser` sans exclure les orphelines, filtre matière via système ou instantané), `services/LeitnerSystem.service.js` (`delete` détache l'historique au lieu de le supprimer, pour tous les utilisateurs), `services/Badge.service.js` et `services/DailyChallenge.service.js` (jointure système facultative, matière de repli), tests adaptés (`LeitnerSystem`, `LeitnerReviewSession`, `Kpi`) et `test/bdd/leitnerSystem.delete.test.js` (historique de deux utilisateurs conservé, KPI avec et sans filtre de matière). `diagrams/schema_bdd.md` mis à jour.
+**Tests** : API 162 suites / 3506 tests, ESLint propre.
+**Non vérifié** : migration sous PostgreSQL (le nom de contrainte `LeitnerReviewSession_idSystem_fkey` est celui par défaut ; si la base a un autre nom, la contrainte CASCADE resterait active : `\d "LeitnerReviewSession"` avant de migrer).
+**Dette** : `AiGenerationBatch` est toujours supprimé avec le système (contenu généré, pas de l'historique d'apprentissage) ; aucun écran n'affiche encore le nom conservé « (supprimé) ».

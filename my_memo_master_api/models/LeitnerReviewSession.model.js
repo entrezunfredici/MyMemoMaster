@@ -15,10 +15,22 @@ module.exports = (instance) => {
         allowNull: false,
         references: { model: 'User', key: 'userId' }
       },
+      // Vide quand le système a été supprimé : l'historique est conservé (voir migration 20261209000002).
       idSystem: {
         type: DataTypes.INTEGER,
-        allowNull: false,
-        references: { model: 'LeitnerSystem', key: 'idSystem' }
+        allowNull: true,
+        references: { model: 'LeitnerSystem', key: 'idSystem' },
+        onDelete: 'SET NULL'
+      },
+      // Instantané du système au moment de la révision (nom affiché et matière), pour que la séance reste lisible et
+      // rattachée à sa matière après la suppression du système. Sans clé étrangère : ce n'est pas un lien.
+      systemName: {
+        type: DataTypes.STRING(150),
+        allowNull: true
+      },
+      subjectId: {
+        type: DataTypes.INTEGER,
+        allowNull: true
       },
       cardsReviewed: {
         type: DataTypes.INTEGER,
