@@ -493,7 +493,7 @@ async function seed({ withTodaySession }) {
   const results = [
     [t1, -20, 2, 4], [t1, -9, 3, 4], [t1, -3, 3, 4],
     [t2, -18, 2, 3], [t2, -11, 2, 3], [t2, -5, 3, 3], // 3/3 : badge « Score parfait »
-    [t3, -7, 2, 3]
+    [t3, -8, 2, 3]
   ]
   for (const [test, offset, score, total] of results) {
     await db.TestResult.create({ testId: test.testId, userId: lea.userId, score, total, completedAt: at(offset, 18, 10), durationSeconds: 180 + total * 25 })
@@ -537,11 +537,14 @@ async function seed({ withTodaySession }) {
   const sessionPlan = []
   for (let d = 1; d <= 11; d++) sessionPlan.push([d, 6])
   ;[13, 14, 16, 18, 20, 22, 24].forEach((d, i) => sessionPlan.push([d, i < 5 ? 4 : 3]))
-  const leaSystems = [sysPhysique, sysPhysique, sysMaths, sysPhysique, sysAnglais]
+  // L'anglais n'est révisé que dans les sessions les plus anciennes (≥ 7 jours) : c'est la matière « délaissée » qui
+  // alimente le « Défi du jour » de l'accueil (vidéo 3). Sans cela, aucune matière n'est délaissée et le défi n'apparaît pas.
+  const ANGLAIS_SESSIONS = new Set([9, 14, 16])
+  const leaSystems = [sysPhysique, sysPhysique, sysMaths, sysPhysique, sysMaths]
   for (const [i, [daysAgo, cards]] of sessionPlan.entries()) {
     await db.LeitnerReviewSession.create({
       userId: lea.userId,
-      idSystem: leaSystems[i % leaSystems.length].idSystem,
+      idSystem: (ANGLAIS_SESSIONS.has(i) ? sysAnglais : leaSystems[i % leaSystems.length]).idSystem,
       cardsReviewed: cards,
       durationSeconds: 60 + cards * 40,
       completed: true,

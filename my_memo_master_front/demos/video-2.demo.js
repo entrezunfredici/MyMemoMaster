@@ -8,37 +8,10 @@
  */
 import { test, expect } from '@playwright/test'
 import { createDemo, login, saveVideoHook } from './lib/demo.js'
+import { answerSession } from './lib/cards.js'
 
 const OUT = 'demos/out/video-2'
 saveVideoHook(test, OUT, 'video-2.webm')
-
-// Clé de réponses (annexe du script) : fragment d'énoncé en minuscules → réponse juste. QCM : texte de l'option.
-const ANSWERS = [
-  ['deuxième loi de newton', 'La somme des forces est égale à la masse fois l\'accélération'],
-  ['unité de la force', 'Le newton (N)'],
-  ['expression du poids', '$P = m \\times g$'],
-  ['valeur de $g$', '9,81 N/kg'],
-  ['principe d\'inertie', 'sans force, un objet reste immobile ou file tout droit à vitesse constante'],
-  ['différence y a-t-il entre masse et poids', 'La masse est invariable (kg), le poids est une force (N) qui dépend du lieu'],
-  ['énergie cinétique.', '$E_c = \\frac{1}{2} m v^2$'],
-  ['dans quelle unité s\'exprime l\'énergie', 'Le joule (J)'],
-  ['troisième loi de newton', 'Les actions réciproques sont égales et opposées'],
-  ['chute libre ?', 'Un mouvement où le système n\'est soumis qu\'à son poids'],
-  ['vitesse après', '$v = g\\,t$'],
-  ['référentiel galiléen', 'Un référentiel dans lequel le principe d\'inertie est vérifié'],
-  ['accélération ?', '5 m/s²'],
-  ['poids d\'un objet de 5 kg', 'Environ 49 N'],
-  ['direction et le sens du poids', 'Vertical, vers le centre de la Terre'],
-  ['masse de 2 kg à 3 m/s', '9 J'],
-  ['unité de l\'accélération', 'm/s²'],
-  ['somme des forces est nulle', 'rectiligne uniforme ou au repos'],
-  ['sur la lune', 'plus faible'],
-  ['trois lois du mouvement', 'Newton'],
-  ['travail d\'une force', 'Le produit scalaire de la force par le déplacement de son point d\'application'],
-  ['relation lie force et accélération', 'Elles sont proportionnelles, de même direction et de même sens'],
-  ['apesanteur', 'Il est en chute libre permanente autour de la Terre'],
-  ['forces de contact', 'La réaction du support et les frottements'],
-]
 
 test('Vidéo 2 — parcours guidé de révision (ARE)', async ({ page }) => {
   const d = await createDemo(page, { name: 'video-2' })
@@ -122,33 +95,8 @@ test('Vidéo 2 — parcours guidé de révision (ARE)', async ({ page }) => {
     await d.click(page.getByTestId('guided-start-activity'), { after: 2500 })
   }
   await expect(page).toHaveURL(/flashcards/)
-  let answered = 0
   const guidedNext = page.getByTestId('guided-next')
-  while (!(await guidedNext.isVisible().catch(() => false))) {
-    const statementEl = page.locator('#session-question-statement')
-    if (!(await statementEl.isVisible().catch(() => false))) {
-      await d.pause(500)
-      continue
-    }
-    const statement = (await statementEl.innerText()).toLowerCase()
-    const known = ANSWERS.find(([k]) => statement.includes(k))
-    const right = answered < 3 // 3 justes puis des fausses : < 70 % sur au moins 5 réponses
-    const isMcq = (await page.getByRole('radiogroup').count()) > 0
-    if (isMcq) {
-      const option = right && known ? page.locator('label', { hasText: known[1] }).first() : page.getByRole('radio').first()
-      await d.click(option, { after: 500 })
-      if (!right) await d.pause(200)
-    } else if (right && known) {
-      await d.type(page.getByLabel('Saisissez votre réponse'), known[1], { delay: 35 })
-    } else {
-      await d.type(page.getByLabel('Saisissez votre réponse'), 'Je ne sais pas', { delay: 50 })
-    }
-    await d.click(page.getByRole('button', { name: /Valider|Je ne sais pas/ }).last(), { after: 500 })
-    await expect(page.getByRole('button', { name: 'Continuer', exact: true })).toBeVisible({ timeout: 30_000 })
-    await d.pause(2500) // résultat et réponse attendue lisibles
-    await d.click(page.getByRole('button', { name: 'Continuer', exact: true }), { after: 600 })
-    answered++
-  }
+  const answered = await answerSession(d, (i) => i < 3, () => guidedNext.isVisible()) // 3 justes puis des fausses
   expect.soft(answered, 'au moins 5 réponses pour déclencher la remédiation').toBeGreaterThanOrEqual(5)
   await d.pause(2000)
   // Constat à l'écran : cette session fait passer Léa le cap des 100 cartes (92 dans le seeder) → célébration de
