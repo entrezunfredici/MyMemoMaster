@@ -15,14 +15,59 @@ Ordre de montage : 1, 2, 3, 4. Fil rouge : Léa crée ses contenus (1), les rév
 
 ## 1. Commande du seeder
 
-À lancer **avant chaque prise**, depuis `my_memo_master_api` :
+À lancer **avant chaque prise**. Le seeder doit viser **la même base que l'API**. Avec la stack Docker de développement (`docker compose --profile dev`), l'API tourne dans le conteneur `api` avec `PG_HOST=postgres`, et Postgres n'est **pas exposé** à l'hôte : lancé depuis l'hôte, le seeder viserait `localhost:5432`, c'est-à-dire une autre base, ou rien. **Le lancer dans le conteneur `api`** (le dossier `my_memo_master_api` y est monté) :
 
 ```bash
-cd my_memo_master_api
-npm run seed:demo -- --confirm                       # vidéos 1, 3 et 4
-npm run seed:demo -- --confirm --with-today-session  # vidéo 2 (ajoute une séance planifiée aujourd'hui à 18h)
-npm run seed:demo -- --confirm --reset-only          # supprime les données de démo, sans rien recréer
+# Depuis la racine du dépôt. DEMO_USER_PASSWORD est lu dans le shell de l'hôte (aucun mot de passe dans la commande).
+# PowerShell :   $env:DEMO_USER_PASSWORD = "<mot de passe>"
+# Bash :         export DEMO_USER_PASSWORD="<mot de passe>"
+docker compose --profile dev exec -e DEMO_USER_PASSWORD api npm run seed:demo -- --confirm                       # vidéos 1, 3 et 4
+docker compose --profile dev exec -e DEMO_USER_PASSWORD api npm run seed:demo -- --confirm --with-today-session  # vidéo 2 (séance planifiée aujourd'hui à 18h)
+docker compose --profile dev exec -e DEMO_USER_PASSWORD api npm run seed:demo -- --confirm --reset-only         # supprime les données de démo
 ```
+
+La ligne « Base visée » doit alors afficher `PostgreSQL postgres:5432/<nom de la base>`. Si elle affiche `localhost`, le script n'est pas lancé dans le conteneur : arrêter.
+
+### Charger `DEMO_USER_PASSWORD` dans le terminal, sans l'afficher
+
+```powershell
+# PowerShell, à la racine du dépôt : lit la valeur dans .env sans l'écrire à l'écran
+$l = Select-String -Path .env -Pattern '^DEMO_USER_PASSWORD=' | Select-Object -First 1
+$env:DEMO_USER_PASSWORD = ($l.Line -split '=',2)[1].Trim('"').Trim("'")
+```
+
+### Saisir le mot de passe dans le navigateur sans l'afficher
+
+L'agent ne peut pas saisir un mot de passe sur une adresse `http://` : c'est la personne devant l'écran qui le fait. Sans jamais l'afficher :
+
+```powershell
+Set-Clipboard -Value $env:DEMO_USER_PASSWORD   # copie le mot de passe dans le presse-papiers
+# coller (Ctrl+V) dans le champ « Mot de passe »
+Set-Clipboard -Value ' '                        # vider le presse-papiers juste après
+```
+
+Ne pas filmer ce geste : couper au montage ou le faire hors champ.
+
+### Base de tournage propre (recommandé avant la vidéo 1)
+
+La base de développement habituelle contient des données qui ne sont pas à montrer à un jury : des exercices sans propriétaire visibles par tous les comptes (la page Exercices du compte « vierge » n'est donc pas vide), des matières de test (« TEST-Sujet », « Astronomie »…). Le seeder ne supprime que les comptes de démo : il ne touche pas à ces données. **Pour filmer, utiliser une base vide** : un second projet Docker Compose, avec ses propres volumes, démarré à la place de la stack habituelle (les deux ne peuvent pas tourner ensemble : mêmes ports et même nom de réseau).
+
+```powershell
+# Procédure non testée. Les données de la stack habituelle sont conservées (pas de « -v »).
+docker compose --profile dev down                    # arrête la stack habituelle
+docker compose -p mmm-demo --profile dev up -d       # démarre une stack vierge (volumes préfixés mmm-demo_)
+# attendre que api, front et postgres soient « healthy » (docker compose -p mmm-demo --profile dev ps),
+# puis lancer le seeder dans CETTE stack :
+docker compose -p mmm-demo --profile dev exec -e DEMO_USER_PASSWORD api npm run seed:demo -- --confirm
+
+# Après le tournage : revenir à la stack habituelle
+docker compose -p mmm-demo --profile dev down        # sans « -v » : le jeu de démo reste disponible
+docker compose --profile dev up -d
+```
+
+Dans cette stack, **toutes les commandes du seeder de ce document prennent `-p mmm-demo`** (juste après `docker compose`). Le premier démarrage est plus long (installation des dépendances et migrations de la base). Contrôle avant la prise : la page Exercices de `lea.creation` est vide, et la liste des matières ne contient que `Anglais`, `Mathématiques` et `Physique-Chimie`.
+
+Hors Docker (API lancée en natif avec `npm run dev` sur un PostgreSQL local), la forme équivalente est `npm run seed:demo -- --confirm` depuis `my_memo_master_api`, avec `DEMO_USER_PASSWORD` dans le `.env` racine ; la ligne « Base visée » doit alors nommer le PostgreSQL de cette API.
 
 - **`DEMO_USER_PASSWORD` doit être défini** (fichier `.env` à la racine du dépôt, ou variable d'environnement). C'est le mot de passe de **tous** les comptes. Ne l'afficher à l'écran à aucun moment du tournage : le saisir hors champ, ou couper au montage.
 - **Lire la ligne « Base visée : … »** que le script affiche en premier. Elle doit nommer la base de tournage. Si `PG_HOST` est défini dans le `.env`, c'est un PostgreSQL ; sinon un fichier SQLite. Si la base nommée n'est pas la bonne, arrêter.
@@ -45,7 +90,7 @@ Tous en `@demo.mymemomaster.local`, mot de passe `DEMO_USER_PASSWORD` :
 
 L'adresse complète s'écrit par exemple `lea@demo.mymemomaster.local`.
 
-**Double authentification** : elle est **obligatoire** pour `admin` et `gerante`. À la connexion, un champ « Code de vérification » apparaît et un code est envoyé par email. Deux solutions : disposer d'une boîte mail joignable pour ces adresses (peu probable avec des adresses en `.local`), ou démarrer l'API avec `TWO_FACTOR_DISABLED=true` pour la durée du tournage. **Choisir la seconde et le dire dans la voix off de la vidéo 4 sans la montrer.**
+**Double authentification** : elle est **obligatoire** pour `admin` et `gerante`. À la connexion, un champ « Code de vérification » apparaît et un code est envoyé par email. Deux solutions : disposer d'une boîte mail joignable pour ces adresses (peu probable avec des adresses en `.local`), ou désactiver la double authentification pour la durée du tournage. **Choisir la seconde et le dire dans la voix off de la vidéo 4 sans la montrer.** Avec la stack Docker : ajouter `TWO_FACTOR_DISABLED=true` au fichier `.env` à la racine, puis recréer l'API (`docker compose --profile dev up -d api`). Retirer cette ligne après le tournage (le compose rappelle de ne la poser que sur une stack jetable ; elle est ignorée si `NODE_ENV=production`).
 
 ---
 

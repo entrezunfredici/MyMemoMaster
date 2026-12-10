@@ -266,7 +266,7 @@ async function createSystem({ userId, name, subjectId, cards }) {
     const reviewed = card.box > 1 || index % 3 === 0
     const lastReview = reviewed ? new Date(Date.now() - intervalMs - 3600 * 1000) : null
     const next = card.due ? new Date(Date.now() - (2 + (index % 5)) * 3600 * 1000) : new Date(Date.now() + intervalMs * 0.6)
-    const created = await db.LeitnerCard.create({
+    await db.LeitnerCard.create({
       idQuestion: question.idQuestion,
       idBox: box.idBox,
       next_review_at: next,
@@ -275,7 +275,8 @@ async function createSystem({ userId, name, subjectId, cards }) {
       correct_count: reviewed ? card.box : 0,
       incorrect_count: reviewed ? 1 : 0
     })
-    await db.CardSystem.create({ idCard: created.idCard, idSystem: system.idSystem })
+    // Pas d'écriture dans la table de jointure `cardSystems` : l'application ne l'alimente pas (la carte appartient
+    // au système par sa boîte) et son schéma diffère selon les bases (createdAt NOT NULL en dev issu de `sync`).
   }
   return system
 }

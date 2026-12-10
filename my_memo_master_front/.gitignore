@@ -34,3 +34,6 @@ coverage
 *.sw?
 
 *.tsbuildinfo
+
+# Vidéos de démo (prises Playwright) : sortie locale, contient des captures de pages (jamais commitée)
+/demos/out/

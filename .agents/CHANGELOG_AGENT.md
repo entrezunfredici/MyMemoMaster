@@ -14590,3 +14590,32 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Tests** : API 162 suites / 3506 tests, ESLint propre.
 **Non vérifié** : migration sous PostgreSQL (le nom de contrainte `LeitnerReviewSession_idSystem_fkey` est celui par défaut ; si la base a un autre nom, la contrainte CASCADE resterait active : `\d "LeitnerReviewSession"` avant de migrer).
 **Dette** : `AiGenerationBatch` est toujours supprimé avec le système (contenu généré, pas de l'historique d'apprentissage) ; aucun écran n'affiche encore le nom conservé « (supprimé) ».
+
+
+## [2026-12-10] [FIX] seed-demo : échec sur PostgreSQL (table de jointure `cardSystems`) + procédure Docker
+
+**Cause** : `seed-demo.js` insérait dans `cardSystems`, que l'application n'alimente jamais (la carte appartient au système par sa boîte) ; en dev, cette table issue de `sync` a `createdAt` NOT NULL absent des migrations (même dérive que `testQuestions`, cf. migration 20260908000001) → « null value in column "createdAt" of relation "cardSystems" ». Invisible sur SQLite, d'où un test précédent vert.
+**Correctif** : plus d'écriture dans `cardSystems` (le nettoyage la vide toujours, sans effet). **Procédure** : `docs/demos/00-LISEZ-MOI.md` — le seeder se lance dans le conteneur `api` (`docker compose --profile dev exec -e DEMO_USER_PASSWORD api npm run seed:demo -- --confirm`), Postgres n'étant pas exposé à l'hôte ; `TWO_FACTOR_DISABLED=true` dans `.env` pour la vidéo 4.
+**Vérifié** sur le PostgreSQL de la stack Docker dev : création, relance (nettoyage complet avec les vraies contraintes), 9 comptes, 5 badges et 19 jours d'activité pour Léa, 27 cartes dues, séance du jour avec `--with-today-session`, 1 signalement en attente.
+**Constaté, hors périmètre** : `docker compose` signale des variables `$S` / `$fJUvk` non définies — des valeurs du `.env` (`ADMIN_SEED_PASSWORD`, `preprod_pass`, `E2E_STUDENT_PASSWORD`, `E2E_TEACHER_PASSWORD`) contiennent un `$` que Compose interprète ; à écrire `$$` pour qu'elles arrivent intactes dans les conteneurs.
+
+
+## [2026-12-10] [IMP] Scripts de tournage corrigés après la répétition de la vidéo 1
+
+**Source** : `docs/demos/COMPTE_RENDU_TOURNAGE.md` (répétition de l'agent dans le navigateur intégré, parcours 1.1 à 1.6 sans blocage).
+**Corrigé dans `video-1-creation-guidee.md`** : champ « Énoncé » obligatoire pour le texte à trous (`Complétez la phrase.`) ; champs préremplis à effacer (nom du système, titre de l'exercice, nom de la séance) ; « Question 1 » déjà présente dans le formulaire d'exercice ; geste de renommage d'un nœud (titre ≠ contenu, double-clic sur le titre, `Ctrl+A`, vider le contenu) ; la fenêtre de carte reste ouverte (« Fermer ») ; pas de fenêtre à l'enregistrement de la carte mentale ; matière présélectionnée à changer ; zoom 110 % (l'éditeur déborde à 125 %) ; ligne « Exercices : … » **absente** de l'écran de préparation pour une séance créée à la main (la fenêtre de séance ne permet pas de lier un exercice — voix off corrigée) ; libellés de la génération IA (« ✨ Générer par IA », 8 cartes cochées par défaut, quota 10 par jour). **`00-LISEZ-MOI.md`** : saisie du mot de passe par le presse-papiers, chargement de `DEMO_USER_PASSWORD` sans l'afficher, base de tournage propre.
+**Cause des données parasites** (vérifiée en base) : les deux exercices vus sur le compte vierge (« Mécanique du point - Rappels », « Thermodynamique - Essentiels MPSI ») ont `userId` NULL, datent du 2026-12-03 et sont visibles par tous les comptes ; « TEST-Sujet » et « Astronomie » sont d'anciennes matières de la base de dev. Rien ne vient du seeder de démo. Le seeder ne supprime volontairement que les comptes de démo ; recommandation : filmer sur une base vide (second projet Compose) — procédure ajoutée, **non testée**.
+**Non traité** : pas de lien séance ↔ exercice dans la fenêtre de séance du calendrier (idée d'amélioration de l'application, à décider) ; bouton « Parcours de création guidé » sans nom accessible (RGAA, constaté par l'agent) ; vidéos 2, 3 et 4 pas encore répétées.
+
+## 2026-12-10 — Mise à jour de l'avancement dans Odoo (projet MyMemoMasterRNCP, id 15)
+
+- Passées en « vérification » (stage 159) : C-07.02 à C-07.08 (1477-1483, état terminé), S-07.01 à S-07.07 (1266-1272), C-02.01 à C-02.08 (1071-1078), C-03.02 à C-03.06 (1082-1086), C-06.01 (1108).
+- C-07 synthèse (1475) passée en « en cours ». C-07.01 et C-07.09 restent ouvertes.
+- Rien n'a été passé en « validé » : la validation reste à faire par l'utilisateur après tests.
+- Non touché faute de preuve par tâche : le reste de C-06, C-03.07/.08, C-04, C-05, W-*, DOC, M-00b.
+
+## 2026-12-10 — Prises de vue des vidéos de démo par script Playwright (vidéo 1)
+
+- Créés : `my_memo_master_front/demos/playwright.demo.config.js` (1920×1080, zoom 110 %), `demos/lib/demo.js` (curseur visible, saisie lente, horodatages), `demos/video-1.demo.js` (transcription de `docs/demos/video-1-creation-guidee.md`, avec `expect` à chaque étape donc utilisable comme parcours E2E). Script npm `demo:video1`. `/demos/out/` ajouté au `.gitignore` du front.
+- Résultat : prise complète validée sur la stack Docker (≈ 3 min de capture) ; horodatages écrits dans `demos/out/video-1/video-1.marks.json`.
+- À savoir : rejouer `seed:demo` avant chaque prise (le compte n'est plus vierge sinon) ; `error-context.md` de Playwright contient le mot de passe en clair en cas d'échec (dossier ignoré par git) ; ffmpeg n'est pas installé sur le poste (montage non fait) ; vidéos 2 à 4 non scriptées.
