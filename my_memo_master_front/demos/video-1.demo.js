@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test'
 import { createDemo, demoPassword } from './lib/demo.js'
 
 const EMAIL = 'lea.creation@demo.mymemomaster.local'
-const OUT = 'demos/out/video-1'
+const OUT = 'demos/recordings/video-1'
 
 // Range la vidéo à un endroit stable (le dossier de sortie de Playwright porte le titre du test).
 test.afterEach(async ({ page }) => {

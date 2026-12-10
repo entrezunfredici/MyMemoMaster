@@ -6,7 +6,7 @@
 //
 // PRÉREQUIS : stack docker-compose lancée + base seedée (voir docs/demos/00-LISEZ-MOI.md) :
 //   docker exec -e DEMO_USER_PASSWORD mymemomaster-api-1 npm run seed:demo -- --confirm
-// Lancement :  npm run demo:video1      (sortie : demos/out/video-1/)
+// Lancement :  npm run demo:video1      (sortie : demos/recordings/video-1/)
 import { defineConfig, devices } from '@playwright/test'
 
 // Facteur de zoom d'affichage des vidéos (110 % : au-delà, l'éditeur de carte mentale déborde). On le simule en

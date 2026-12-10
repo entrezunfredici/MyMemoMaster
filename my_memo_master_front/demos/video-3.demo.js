@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test'
 import { createDemo, login, saveVideoHook } from './lib/demo.js'
 import { answerSession } from './lib/cards.js'
 
-const OUT = 'demos/out/video-3'
+const OUT = 'demos/recordings/video-3'
 saveVideoHook(test, OUT, 'video-3.webm')
 
 /** Survole, l'un après l'autre, les éléments dont le texte est présent à l'écran (ceux qui manquent sont signalés). */
@@ -41,6 +41,8 @@ test('Vidéo 3 — suivi et gamification', async ({ page }) => {
 
   // ── 3.3 Niveau par matière ─────────────────────────────────────────────────────────────────────────────
   d.mark('3.3 Niveau par matière')
+  // Le lien « Voir tous mes badges » n'est pas sur /kpi : on passe par l'accueil (où se trouve « Mes succès »).
+  await d.click(page.getByRole('link', { name: /^Accueil|Tableau de bord/ }).first(), { after: 2000 })
   await d.click(page.getByRole('link', { name: /Voir tous mes badges/ }).first(), { after: 2500 })
   await expect(page).toHaveURL(/\/profile\/badges/)
   await d.hover(page.getByText('Mes matières'), 2500)
@@ -48,7 +50,7 @@ test('Vidéo 3 — suivi et gamification', async ({ page }) => {
 
   // ── 3.4 Un badge en direct ─────────────────────────────────────────────────────────────────────────────
   d.mark('3.4 Un badge en direct')
-  await d.click(page.getByRole('link', { name: /Flashcards/ }).first(), { after: 2500 })
+  await d.click(page.locator('a[href="/flashcards"]').first(), { after: 2500 })
   await expect(page).toHaveURL(/\/flashcards/)
   const physique = page.locator('li, article, .card, div').filter({ hasText: 'Physique — Mécanique' }).filter({ has: page.getByRole('button', { name: /Lancer la session/ }) }).last()
   await d.hover(physique, 1500)
@@ -72,21 +74,28 @@ test('Vidéo 3 — suivi et gamification', async ({ page }) => {
   await showcase(d, page, ['Prochains badges', 'Tous les badges', 'Mon activité'], 3000)
   const badge = page.getByText(/100 cartes/i).first()
   if (await badge.count()) {
-    await d.click(badge, { after: 3500 })
-    await page.keyboard.press('Escape')
+    // Le badge tout juste obtenu est animé : le détail est un bonus, on n'échoue pas s'il n'est pas cliquable.
+    try {
+      await badge.click({ timeout: 5000, force: true })
+      await d.pause(3500)
+      await page.keyboard.press('Escape')
+    } catch {
+      console.log('[video-3] (détail du badge non ouvert)')
+    }
     await d.pause(800)
   }
   await showcase(d, page, ['Réglages de gamification', 'Montrer mes badges à mes enseignants', "Animations d'obtention", 'Mode zen'], 2800)
 
   // ── 3.6 Le mode zen et le consentement ────────────────────────────────────────────────────────────────
   d.mark('3.6 Le mode zen et le consentement')
-  const zen = page.getByRole('switch', { name: /Mode zen/ }).or(page.getByRole('checkbox', { name: /Mode zen/ })).first()
+  // La case est visuellement masquée (interrupteur stylé) : on clique sur son libellé.
+  const zen = page.getByLabel('Mode zen').locator('xpath=..')
   await d.click(zen, { after: 1000 })
   await expect(page.getByText(/Mode zen activé/).first()).toBeVisible()
   await d.pause(3500)
   await d.click(zen, { after: 1500 })
 
-  await d.click(page.getByRole('link', { name: /Classe/ }).first(), { after: 2500 })
+  await d.click(page.locator('a[href="/classroom"]').first(), { after: 2500 })
   await expect(page).toHaveURL(/\/classroom/)
   const sharingTab = page.getByRole('tab', { name: /Partage de mes KPI/ }).or(page.getByRole('button', { name: /Partage de mes KPI/ }))
   if (await sharingTab.count()) await d.click(sharingTab.first(), { after: 2000 })

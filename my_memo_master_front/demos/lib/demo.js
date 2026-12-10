@@ -33,9 +33,8 @@ const CURSOR_SCRIPT = `
 `
 
 /** Crée le contexte de démonstration d'une vidéo : curseur, journal, gestes. */
-export async function createDemo(page, { name }) {
+export async function createDemo(page, { name, start = Date.now() }) {
   await page.addInitScript(CURSOR_SCRIPT)
-  const start = Date.now()
   const marks = []
   let cx = 100
   let cy = 100
@@ -121,4 +120,31 @@ export function saveVideoHook(test, outDir, fileName) {
     await page.close()
     await video?.saveAs(`${outDir}/${fileName}`)
   })
+}
+
+/**
+ * Ouvre une « fenêtre » de navigation privée supplémentaire (un contexte isolé, avec sa propre session et sa propre
+ * vidéo) : la vidéo 4 alterne entre quatre comptes. Toutes les fenêtres partagent l'horloge `start` pour que leurs
+ * horodatages soient comparables au montage.
+ * @returns {{ d: object, close: () => Promise<void> }} `close()` enregistre la vidéo de cette fenêtre.
+ */
+export async function openWindow(browser, { name, start, outDir, viewport, baseURL }) {
+  const context = await browser.newContext({
+    baseURL,
+    viewport,
+    locale: 'fr-FR',
+    timezoneId: 'Europe/Paris',
+    recordVideo: { dir: `${outDir}/tmp-${name}`, size: { width: 1920, height: 1080 } },
+  })
+  context.setDefaultTimeout(15_000)
+  const page = await context.newPage()
+  const d = await createDemo(page, { name, start })
+  return {
+    d,
+    async close() {
+      const video = page.video()
+      await context.close()
+      await video?.saveAs(`${outDir}/${name}.webm`)
+    },
+  }
 }

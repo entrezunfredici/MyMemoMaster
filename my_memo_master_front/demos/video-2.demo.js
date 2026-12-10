@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test'
 import { createDemo, login, saveVideoHook } from './lib/demo.js'
 import { answerSession } from './lib/cards.js'
 
-const OUT = 'demos/out/video-2'
+const OUT = 'demos/recordings/video-2'
 saveVideoHook(test, OUT, 'video-2.webm')
 
 test('Vidéo 2 — parcours guidé de révision (ARE)', async ({ page }) => {
