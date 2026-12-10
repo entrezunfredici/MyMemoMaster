@@ -10,6 +10,41 @@ import { requireEnv } from '../../e2e/env.js'
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/**
+ * Les vidéos sont muettes (le présentateur commente à l'oral devant le jury) : les pauses de narration sont
+ * raccourcies par ce facteur (DEMO_PAUSE=1 pour retrouver le rythme d'origine, 0.5 par défaut).
+ */
+const PAUSE_SCALE = Number(process.env.DEMO_PAUSE || 0.5)
+const scaled = (ms) => wait(Math.round(ms * PAUSE_SCALE))
+
+/** Légende à l'écran : bandeau discret en bas, conservé d'une page à l'autre (sessionStorage). */
+const CAPTION_SCRIPT = `
+(() => {
+  const KEY = '__demoCaption'
+  const show = (text) => {
+    let el = document.getElementById('__demo-caption')
+    if (!text) { el?.remove(); return }
+    if (!el) {
+      el = document.createElement('div')
+      el.id = '__demo-caption'
+      el.setAttribute('aria-hidden', 'true')
+      const st = document.createElement('style')
+      st.textContent = '#__demo-caption::before{content:attr(data-caption)}'
+      document.documentElement.appendChild(st)
+      el.style.cssText = 'position:fixed;z-index:2147483646;left:50%;bottom:18px;transform:translateX(-50%);' +
+        'padding:10px 22px;border-radius:12px;background:#0f172a;color:#f8fafc;font:600 20px Inter,Arial,sans-serif;' +
+        'box-shadow:0 4px 18px rgba(0,0,0,.45);border:2px solid #38bdf8;pointer-events:none;max-width:80vw;text-align:center'
+      document.documentElement.appendChild(el)
+    }
+    // Texte porté par un attribut et affiché en CSS : absent du DOM textuel, donc invisible pour getByText.
+    el.setAttribute('data-caption', text)
+  }
+  window.__demoShowCaption = (text) => { try { sessionStorage.setItem(KEY, text || '') } catch {} show(text) }
+  const restore = () => { try { show(sessionStorage.getItem(KEY)) } catch {} }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', restore); else restore()
+})()
+`
+
 /** Mot de passe de démo : lu dans l'environnement ou le .env racine, jamais écrit ni journalisé. */
 export const demoPassword = () => requireEnv('DEMO_USER_PASSWORD')
 
@@ -35,6 +70,7 @@ const CURSOR_SCRIPT = `
 /** Crée le contexte de démonstration d'une vidéo : curseur, journal, gestes. */
 export async function createDemo(page, { name, start = Date.now() }) {
   await page.addInitScript(CURSOR_SCRIPT)
+  await page.addInitScript(CAPTION_SCRIPT)
   const marks = []
   let cx = 100
   let cy = 100
@@ -47,6 +83,9 @@ export async function createDemo(page, { name, start = Date.now() }) {
       const t = Number(((Date.now() - start) / 1000).toFixed(1))
       marks.push({ t, label })
       console.log(`[${name}] ${String(t).padStart(6)} s  ${label}`)
+      // Légende : le libellé sans sa numérotation (« 1.2 »). Pas de légende pour la fin de prise.
+      const text = /^fin\b/i.test(label) ? '' : label.replace(/^\d+(\.\d+)*\s+/, '')
+      page.evaluate((t) => window.__demoShowCaption?.(t), text).catch(() => {})
     },
     /** Écrit le journal à côté de la vidéo, pour le montage. */
     save(dir) {
@@ -54,7 +93,7 @@ export async function createDemo(page, { name, start = Date.now() }) {
       writeFileSync(`${dir}/${name}.marks.json`, JSON.stringify(marks, null, 2))
     },
     /** Pause de narration. */
-    pause: (ms = 1000) => wait(ms),
+    pause: (ms = 1000) => scaled(ms),
 
     /** Déplace le pointeur vers un élément en une trajectoire lisible. */
     async moveTo(locator, { steps = 25 } = {}) {
@@ -71,7 +110,7 @@ export async function createDemo(page, { name, start = Date.now() }) {
     /** Survol lent (pour attirer l'oeil avant un clic ou pendant la voix off). */
     async hover(locator, ms = 1500) {
       await demo.moveTo(locator, { steps: 40 })
-      await wait(ms)
+      await scaled(ms)
     },
     /** Clic précédé d'un déplacement visible. */
     async click(locator, { after = 600 } = {}) {

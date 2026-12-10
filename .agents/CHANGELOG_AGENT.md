@@ -14627,3 +14627,14 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 - `seed-demo.js` : l'anglais devient la matière « délaissée » (aucune pratique depuis ≥ 8 jours), sinon le « Défi du jour » de la vidéo 3 n'apparaît pas.
 - Écarts constatés entre les scripts `docs/demos/*.md` et l'écran (à reporter dans les `.md`) : plan de révision — toutes les séances sont pré-cochées et triées par date, la matière du DS n'est pas en tête (mention « Avant : DS ») ; la consultation de la carte mentale enchaîne directement sur les cartes, et la fin de la session de cartes rouvre directement la carte mentale (remédiation), sans passer par « Ma révision » ; la session de la vidéo 2 débloque déjà le badge 100 cartes ; le lien « Voir tous mes badges » est sur l'accueil, pas sur /kpi ; « Prochains badges » absent après le badge 100 cartes ; Sarah est aussi marquée « Risque » (75 %) dans l'analyse de la classe.
 - Dette : montage ffmpeg non fait (ffmpeg absent du poste) ; `.md` des vidéos 2 à 4 pas encore alignés ; les scripts Playwright n'ont pas encore de commande de réensemencement intégrée.
+
+## 2026-12-10 — [IMP] Vidéo 1 : carte mentale enrichie (formules, grandeurs calculées, graphique)
+
+- Modifié : `my_memo_master_front/demos/video-1.demo.js` (séquence 1.2). Carte « Forces et mouvement » : branches Poids (formule `P = m × g` + grandeurs m = 5 kg, g = 9,81 N/kg → P calculé), Deuxième loi de Newton (formule `F = m × a` + graphique `y = ½ a x²` avec curseur et bascule Formule/Graphique), Énergie cinétique (formule). Items placés par ⇧ + clic après dézoom à 70 % (pas de chevauchement) ; helpers `addNode`, `fillInterpreter`, `setQuantity`, `dismissVariablePrompt`.
+- Couleurs : aucune couleur personnalisée dans le script, thème par défaut conservé (fond #1E3A8A, texte #eef2ff : contraste élevé).
+- Hypothèses : sélecteurs et positions écrits sans rejouer la prise (stack Docker non lancée) ; à valider par un tournage. Le script `docs/demos/video-1-creation-guidee.md` (séquence 1.2) n'est pas encore aligné.
+
+## 2026-12-11 — [IMP] Démos muettes : légendes à l'écran et pauses raccourcies
+
+- Modifié : `my_memo_master_front/demos/lib/demo.js`. Les vidéos n'ont plus de voix off (le présentateur commente à l'oral devant le jury). `mark()` affiche désormais le titre de la séquence en bandeau en bas de l'écran (conservé entre pages via sessionStorage ; pas de bandeau pour « Fin de la prise »). `pause()` et `hover()` sont multipliés par `DEMO_PAUSE` (0,5 par défaut ; `DEMO_PAUSE=1` rétablit le rythme d'origine). La saisie reste à vitesse humaine.
+- Non fait : prises non rejouées ; les `.md` de `docs/demos/` (texte de voix off) restent en notes de fond, non alignés.
