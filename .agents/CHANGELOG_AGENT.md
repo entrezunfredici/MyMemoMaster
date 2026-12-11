@@ -14653,3 +14653,20 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 - `my_memo_master_api/scripts/seed-demo.js` : la carte « Les forces — synthèse » de Léa est reconstruite (`buildForcesMindMap`) à l'identique de celle de la vidéo 1 (formules, grandeurs m et g calculées, graphique). Les nœuds du seeder avaient un fond bleu clair avec le texte clair par défaut (illisible) : fond du thème `#1E3A8A` pour toutes les cartes du seeder.
 - `demos/video-2.demo.js` : la vidéo démarre par le bouton « Parcours de révision guidé » de l'accueil (calendrier, plan de révision et to-do retirés : la planification est montrée en vidéo 1) ; la carte de consultation est dézoomée (Ctrl + molette) et déplacée pour tenir à l'écran. Séquences renumérotées 2.1 à 2.6.
 - Prises 1 et 2 rejouées et visionnées. Les `.md` de `docs/demos/` (voix off) ne sont pas alignés.
+
+## 2026-12-11 — [ADD] Bande-son dub techno générée en ligne de commande, vidéos 1 à 3 en mp4
+
+- Créé : `my_memo_master_front/demos/audio/make-dub-techno.py` (synthèse numpy/scipy : kick, charleston, basse, accords Cm7/Abmaj7/Bb7 avec delay ping-pong et réverbération ; 118 BPM, 200 mesures ˜ 6 min 45, break toutes les 32 mesures). Dépendances numpy et scipy installées dans un environnement Python isolé hors du dépôt, non ajoutées au projet. Remplace le motif Strudel `docs/demos/ambiance-dub-techno.strudel.js` (conservé, non écouté).
+- Sortie : `demos/recordings/audio/ambiance-dub-techno.wav` puis `demos/recordings/final/video-1.mp4` à `video-3.mp4` (musique à -24 LUFS, fondu d'entrée 3 s et de sortie 4 s, H.264 + AAC ; les `.webm` d'origine ne sont pas touchés). Dossiers ignorés par git.
+- Limite : musique jamais écoutée par l'agent (niveau mesuré, spectre contrôlé). Vidéo 4 (quatre fenêtres) : pas de musique posée, à faire après le montage des fenêtres.
+- Prises 1 à 4 rejouées (les quatre passent) ; Docker Desktop s'était arrêté en cours de session et a dû être relancé.
+
+## 2026-12-11 — [IMP] Bande-son : morceau Strudel « Progression & Flashcards » reproduit en Python
+
+- Créé : `my_memo_master_front/demos/audio/make-ambient-dub.py` (110 BPM, do mineur / mi bémol majeur ; mêmes motifs, notes, enveloppes et courbe de volumes que le code Strudel de l'utilisateur ; 2 passes de 96 cycles ˜ 7 min). Choisi par l'utilisateur à la place du dub techno mi mineur (`make-dub-techno.py`, conservé, comme les versions Strudel et Sonic Pi dans `docs/demos/`).
+- `demos/recordings/final/video-1.mp4` à `video-3.mp4` regénérés avec ce morceau (-23 LUFS, fondus 3 s / 4 s). Rendu proche en structure, pas en timbre (synthèse sans les échantillons de Strudel) ; jamais écouté par l'agent.
+- Pistes : installer des bibliothèques d'instruments (SoundFont + FluidSynth, ou Spotify Pedalboard pour de vrais effets) si le rendu est jugé trop synthétique.
+
+- Musique validée par l utilisateur (11/12/2026) : morceau Strudel reproduit par make-ambient-dub.py.
+- Vidéo 4 : montage SÉQUENTIEL plein écran par ffmpeg (au lieu d'une grille 2x2, texte trop petit) : admin 0-52 s, gérante 0-63 s, enseignant 0-54 s, étudiante 0-33 s, gérante (modération) 168-196 s des fichiers de la prise ; temps morts coupés ; étiquette du rôle 6 s en début de plan, fondus 0,4 s, musique ambient-dub : demos/recordings/final/video-4.mp4 (230 s).
+- Vidéo 2 (séquence 2.4) : 1re carte via le bouton « Je ne sais pas », puis mélange cyclique de réponses justes / partielles / fausses (demos/lib/cards.js : answerSession accepte un plan right|partial|wrong|unknown ; vidéo 3 inchangée). Prise 194 s, remixée avec la musique.

@@ -83,7 +83,7 @@ test('Vidéo 1 — parcours guidé de création', async ({ page }) => {
   // La grandeur « g » tombe sur la branche Forces → Poids : on la range sous « m » en la faisant glisser.
   await moveNode(d, page, quantityNode(page, 'g'), [170, -190])
   await setQuantity(d, page, 'm', 5, 'kg')
-  await setQuantity(d, page, 'g', 9.81, 'N/kg')
+  await setQuantity(d, page, 'g', 9.81, 'm.s^-2')
   // La formule se calcule seule à partir des grandeurs reliées.
   await expect(formulePoids.getByText(/49[.,]0/)).toBeVisible()
   await d.hover(formulePoids, 3500)

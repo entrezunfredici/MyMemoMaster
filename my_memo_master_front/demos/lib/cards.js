@@ -35,11 +35,13 @@ export const ANSWERS = [
 /**
  * Répond aux cartes de la session en cours jusqu'à l'écran de fin.
  * @param {object} d - contexte de démo
- * @param {(i:number)=>boolean} isRight - la i-ème carte reçoit-elle une bonne réponse ?
+ * @param {(i:number)=>boolean|'right'|'partial'|'wrong'|'unknown'} plan - sort de la i-ème carte : `true`/`'right'`
+ *   (bonne réponse), `'partial'` (début de la bonne réponse, incomplet), `'wrong'` (réponse plausible mais fausse),
+ *   `false`/`'unknown'` (clic sur le bouton « Je ne sais pas », sans rien saisir)
  * @param {() => Promise<boolean>} endReached - la session est-elle terminée ?
  * @returns {Promise<number>} nombre de cartes traitées
  */
-export async function answerSession(d, isRight, endReached, { readMs = 2500 } = {}) {
+export async function answerSession(d, plan, endReached, { readMs = 2500 } = {}) {
   const { page } = d
   let answered = 0
   while (!(await endReached().catch(() => false))) {
@@ -50,16 +52,27 @@ export async function answerSession(d, isRight, endReached, { readMs = 2500 } = 
     }
     const statement = (await statementEl.innerText()).toLowerCase()
     const known = ANSWERS.find(([k]) => statement.includes(k))
-    const right = isRight(answered)
+    let outcome = plan(answered)
+    if (outcome === true) outcome = 'right'
+    if (outcome === false) outcome = 'unknown'
     const isMcq = (await page.getByRole('radiogroup').count()) > 0
+    const right = outcome === 'right' || outcome === 'partial'
     if (isMcq) {
-      const option = right && known ? page.locator('label', { hasText: known[1] }).first() : page.getByRole('radio').first()
-      await d.click(option, { after: 500 })
-    } else if (right && known) {
+      if (outcome !== 'unknown') {
+        // Bonne option, ou première option qui n'est PAS la bonne (sinon une « erreur » pourrait tomber juste).
+        const labels = page.locator('label', { has: page.getByRole('radio') })
+        const rightOption = known ? page.locator('label', { hasText: known[1] }).first() : null
+        const option = right && rightOption ? rightOption : labels.filter({ hasNotText: known ? known[1] : '\u0000' }).first()
+        await d.click(option, { after: 500 })
+      }
+    } else if (outcome === 'right' && known) {
       await d.type(page.getByLabel('Saisissez votre réponse'), known[1], { delay: 35 })
-    } else {
-      await d.type(page.getByLabel('Saisissez votre réponse'), 'Je ne sais pas', { delay: 50 })
+    } else if (outcome === 'partial' && known) {
+      await d.type(page.getByLabel('Saisissez votre réponse'), known[1].split(/\s+/).slice(0, Math.max(2, Math.ceil(known[1].split(/\s+/).length / 2))).join(' '), { delay: 35 })
+    } else if (outcome === 'wrong' || (outcome === 'right' && !known)) {
+      await d.type(page.getByLabel('Saisissez votre réponse'), 'Je dirais que cela dépend surtout de la vitesse', { delay: 35 })
     }
+    // « unknown » : rien n'est saisi, le bouton s'appelle alors « Je ne sais pas » (parcours guidé).
     await d.click(page.getByRole('button', { name: /Valider|Je ne sais pas/ }).last(), { after: 500 })
     await expect(page.getByRole('button', { name: 'Continuer', exact: true })).toBeVisible({ timeout: 30_000 })
     await d.pause(readMs)

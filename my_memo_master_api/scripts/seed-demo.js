@@ -376,7 +376,7 @@ function buildForcesMindMap() {
   add(text('pesanteur', 'Pesanteur', 'Attraction exercée par la Terre sur un objet', -420, -360, 'root', 'high'))
   add(formula('loiPesanteur', 'Loi de la pesanteur', 'P=m\\cdot g', -100, -360, 'pesanteur'))
   add(quantity('masse', 'm', 5, 'kg', 170, -360, 'loiPesanteur'))
-  add(quantity('g', 'g', 9.81, 'N/kg', 170, -190, 'loiPesanteur'))
+  add(quantity('g', 'g', 9.81, 'm.s^-2', 170, -190, 'loiPesanteur'))
   add(text('newton', '2e loi de Newton', 'Somme des forces = masse × accélération', 440, -130, 'root', 'medium'))
   add(formula('relation', 'Relation fondamentale', 'F=m\\cdot a', 440, 60, 'newton'))
   add(graph('trajectoire', 'Position en fonction du temps', 'y=\\frac{1}{2}a x^{2}', 500, 300, 'newton'))

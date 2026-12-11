@@ -60,7 +60,7 @@ test('Vidéo 2 — parcours guidé de révision (ARE)', async ({ page }) => {
   await d.click(page.getByRole('button', { name: /J.ai terminé de consulter/ }), { after: 2500 })
 
   // ── 2.4 Les cartes, avec des erreurs volontaires ──────────────────────────────────────────────────────
-  d.mark('2.4 Les cartes, avec des erreurs volontaires')
+  d.mark('2.4 Les cartes : « Je ne sais pas », réponses justes, partielles et fausses')
   // Constat à l'écran (prise du 2026-12-10) : « J'ai terminé de consulter » enchaîne directement sur la session de
   // cartes, sans repasser par l'écran « Ma révision ». On accepte les deux cas.
   await expect(page).toHaveURL(/flashcards|guided/)
@@ -70,7 +70,9 @@ test('Vidéo 2 — parcours guidé de révision (ARE)', async ({ page }) => {
   }
   await expect(page).toHaveURL(/flashcards/)
   const guidedNext = page.getByTestId('guided-next')
-  const answered = await answerSession(d, (i) => i < 3, () => guidedNext.isVisible()) // 3 justes puis des fausses
+  // 1re carte : « Je ne sais pas » (bouton du parcours guidé) ; puis un mélange de réponses justes, partielles et fausses.
+  const PLAN = ['unknown', 'right', 'partial', 'wrong', 'right', 'right', 'wrong', 'partial']
+  const answered = await answerSession(d, (i) => (i === 0 ? PLAN[0] : PLAN[1 + ((i - 1) % (PLAN.length - 1))]), () => guidedNext.isVisible())
   expect.soft(answered, 'au moins 5 réponses pour déclencher la remédiation').toBeGreaterThanOrEqual(5)
   await d.pause(2000)
   // Constat à l'écran : cette session fait passer Léa le cap des 100 cartes (92 dans le seeder) → célébration de
