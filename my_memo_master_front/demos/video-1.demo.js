@@ -19,9 +19,6 @@ test.afterEach(async ({ page }) => {
 
 test('Vidéo 1 — parcours guidé de création', async ({ page }) => {
   const d = await createDemo(page, { name: 'video-1' })
-  const banner = page.getByRole('region', { name: 'Parcours de création guidé' }).or(
-    page.locator('[aria-label="Parcours de création guidé"]')
-  )
 
   // ── 1.1 Connexion et accueil ────────────────────────────────────────────────────────────────────────────
   d.mark('1.1 Connexion et accueil')

@@ -5,6 +5,7 @@
  * petits pas pour que le jury voie où l'on clique. Le journal d'horodatages (`marks`) sert au montage : chaque
  * séquence y note son début, en secondes depuis le début de la vidéo, pour caler la voix off.
  */
+import process from 'node:process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { requireEnv } from '../../e2e/env.js'
 
