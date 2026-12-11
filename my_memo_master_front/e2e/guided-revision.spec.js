@@ -75,6 +75,14 @@ function today() {
 /** Crée un système Leitner de trois cartes à réponse ouverte et une séance de révision aujourd'hui. */
 async function seedSession(token, label) {
   const stamp = Date.now()
+  // Le serveur refuse les séances qui se chevauchent (409) : les séances du jour laissées par les tests précédents
+  // (même créneau 06:00–23:00) sont supprimées d'abord, après abandon de leurs parcours ouverts.
+  const open = await call(token, 'GET', 'adaptive-revisions/open')
+  for (const run of open.data ?? []) {
+    await call(token, 'POST', `adaptive-revisions/${run.runId}/abandon`, { expectedVersion: run.version })
+  }
+  const existing = await call(token, 'GET', 'revision-sessions/today')
+  for (const s of existing.data?.data ?? []) await call(token, 'DELETE', `revision-sessions/${s.id}`)
   const created = async (path, body) => {
     const resp = await call(token, 'POST', path, body)
     if (![200, 201].includes(resp.status)) throw new Error(`POST ${path} refusé (HTTP ${resp.status}) : ${JSON.stringify(resp.data)}`)
