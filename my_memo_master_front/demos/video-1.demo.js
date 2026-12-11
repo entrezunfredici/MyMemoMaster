@@ -66,17 +66,22 @@ test('Vidéo 1 — parcours guidé de création', async ({ page }) => {
   for (let i = 0; i < 2; i++) await d.click(zoomOut, { after: 400 })
   await d.pause(800)
 
-  // Branche 1 (en haut à gauche) — Poids : texte, formule P = m × g, puis les grandeurs m et g qui la calculent.
+  // Branche 1 (en haut à gauche) — Pesanteur (le poids P est la grandeur, calculée par la formule) : texte, formule P = m × g, puis les grandeurs m et g qui la calculent.
   const poids = await addNode(d, page, { parent: nodes.first(), type: 'text', at: [-420, -360] })
-  await renameNode(d, page, poids, 'Poids', 'Force exercée par la Terre sur un objet')
+  await renameNode(d, page, poids, 'Pesanteur', "Attraction exercée par la Terre sur un objet")
   const formulePoids = await addNode(d, page, { parent: poids, type: 'formula', at: [-100, -360] })
-  await renameNode(d, page, formulePoids, 'Formule du poids', null)
-  await fillInterpreter(d, page, formulePoids, '.mindmap-node__formula', 'P = m \\times g')
+  await renameNode(d, page, formulePoids, 'Loi de la pesanteur', null)
+  // Saisie visuelle (éditeur de formule + boutons du clavier) : P = m ⋅ g
+  await fillInterpreterVisual(d, page, formulePoids, '.mindmap-node__formula', [
+    'P=m', { tab: 'Opérateurs', btn: 'multiplié (point)' }, 'g',
+  ])
   // La carte propose de créer les grandeurs des variables de la formule : on accepte.
   await expect(page.getByText('Créer les grandeurs de la formule ?')).toBeVisible()
   await d.pause(1800)
   await d.click(page.getByRole('button', { name: 'Créer les grandeurs' }), { after: 1500 })
   await expect(nodes).toHaveCount(5)
+  // La grandeur « g » tombe sur la branche Forces → Poids : on la range sous « m » en la faisant glisser.
+  await moveNode(d, page, quantityNode(page, 'g'), [170, -190])
   await setQuantity(d, page, 'm', 5, 'kg')
   await setQuantity(d, page, 'g', 9.81, 'N/kg')
   // La formule se calcule seule à partir des grandeurs reliées.
@@ -85,7 +90,7 @@ test('Vidéo 1 — parcours guidé de création', async ({ page }) => {
 
   // Branche 2 (à droite) — Deuxième loi de Newton : texte, formule F = m × a et graphique avec curseur.
   const newton = await addNode(d, page, { parent: nodes.first(), type: 'text', at: [440, -130] })
-  await renameNode(d, page, newton, 'Deuxième loi de Newton', 'Somme des forces = masse × accélération')
+  await renameNode(d, page, newton, '2e loi de Newton', 'Somme des forces = masse × accélération')
   const formuleNewton = await addNode(d, page, { parent: newton, type: 'formula', at: [440, 60] })
   await renameNode(d, page, formuleNewton, 'Relation fondamentale', null)
   await fillInterpreter(d, page, formuleNewton, '.mindmap-node__formula', 'F = m \\times a')
@@ -111,7 +116,14 @@ test('Vidéo 1 — parcours guidé de création', async ({ page }) => {
   await renameNode(d, page, energie, 'Énergie cinétique', "Énergie d'un objet en mouvement")
   const formuleEnergie = await addNode(d, page, { parent: energie, type: 'formula', at: [-440, 330] })
   await renameNode(d, page, formuleEnergie, "Formule de l'énergie", null)
-  await fillInterpreter(d, page, formuleEnergie, '.mindmap-node__formula', 'E_c = \\frac{1}{2} \\times m \\times v^{2}')
+  // Saisie visuelle : indice, fraction et exposant par les boutons du clavier (Tab = placeholder suivant) : E_c = ½ ⋅ m ⋅ v²
+  const POINT = { tab: 'Opérateurs', btn: 'multiplié (point)' }
+  await fillInterpreterVisual(d, page, formuleEnergie, '.mindmap-node__formula', [
+    { tab: 'Formules', btn: 'indice' }, 'E', { key: 'Tab' }, 'c', { key: 'ArrowRight' }, '=',
+    { tab: 'Formules', btn: 'fraction' }, '1', { key: 'Tab' }, '2', { key: 'ArrowRight' },
+    POINT, 'm', POINT,
+    { tab: 'Formules', btn: 'exposant' }, 'v', { key: 'Tab' }, '2',
+  ])
   await dismissVariablePrompt(d, page)
   await d.pause(2500)
 
@@ -299,18 +311,46 @@ async function addNode(d, page, { parent, type, at: [dx, dy] }) {
   return nodes.nth(before)
 }
 
-/** Ouvre l'interpréteur depuis un nœud (double-clic sur `selector`), saisit du LaTeX dans la zone brute et l'insère. */
-async function fillInterpreter(d, page, node, selector, latex) {
+/** Ouvre l'interpréteur depuis un nœud (double-clic sur `selector`) et attend la fenêtre. */
+async function openInterpreterFrom(d, page, node, selector) {
   // La fenêtre de l'interpréteur vit dans la palette du nœud sélectionné : le double-clic dans un graphique ne
   // sélectionne pas le nœud (pointerdown arrêté), et le renommage vient de désélectionner. On le sélectionne donc.
   await selectNode(d, page, node)
   const zone = node.locator(selector)
   await d.moveTo(zone)
   await zone.dblclick()
-  const raw = page.getByLabel('Saisir ou coller votre contenu mathématique')
-  await expect(raw).toBeVisible()
+  await expect(page.getByLabel('Saisir ou coller votre contenu mathématique')).toBeVisible()
   await d.pause(1500)
-  await d.type(raw, latex, { delay: 70 })
+}
+
+/** Ouvre l'interpréteur, saisit du LaTeX dans la zone brute (mode expert) et l'insère. */
+async function fillInterpreter(d, page, node, selector, latex) {
+  await openInterpreterFrom(d, page, node, selector)
+  await d.type(page.getByLabel('Saisir ou coller votre contenu mathématique'), latex, { delay: 70 })
+  await d.pause(2500) // le rendu de la formule s'affiche dans « Résultat »
+  await d.click(page.getByRole('button', { name: "Insérer dans l'item" }), { after: 1500 })
+}
+
+/**
+ * Ouvre l'interpréteur et saisit la formule dans l'éditeur visuel, comme un élève : frappe au clavier, boutons de la
+ * palette à onglets (`{ tab, btn }` = onglet puis bouton par son nom accessible) et touches de navigation (`{ key }`).
+ */
+async function fillInterpreterVisual(d, page, node, selector, steps) {
+  await openInterpreterFrom(d, page, node, selector)
+  const field = page.locator('math-field')
+  await expect(field).toBeVisible()
+  await d.click(field, { after: 600 })
+  for (const step of steps) {
+    if (typeof step === 'string') {
+      await page.keyboard.type(step, { delay: 160 })
+    } else if (step.key) {
+      await page.keyboard.press(step.key)
+    } else {
+      await page.getByRole('tab', { name: step.tab, exact: true }).click()
+      await d.click(page.getByRole('button', { name: step.btn, exact: true }), { after: 400 })
+    }
+    await d.pause(350)
+  }
   await d.pause(2500) // le rendu de la formule s'affiche dans « Résultat »
   await d.click(page.getByRole('button', { name: "Insérer dans l'item" }), { after: 1500 })
 }
@@ -325,11 +365,32 @@ async function dismissVariablePrompt(d, page) {
   }
 }
 
-/** Renseigne valeur et unité d'une grandeur (nœud dont le titre est le symbole) depuis la palette. */
-async function setQuantity(d, page, symbol, value, unit) {
-  const node = page.locator('.mindmap-node').filter({
+/** Nœud grandeur dont le titre est le symbole. */
+const quantityNode = (page, symbol) =>
+  page.locator('.mindmap-node').filter({
     has: page.locator('.mindmap-node__title', { hasText: new RegExp(`^${symbol}$`) }),
   })
+
+/** Fait glisser un nœud (saisi par sa bordure gauche) vers `to` = [dx, dy], relatif au nœud central comme `addNode`. */
+async function moveNode(d, page, node, [dx, dy]) {
+  const zoom = parseInt(await page.locator('.mindmap-board__zoom-level').innerText(), 10) / 100
+  const origin = await page.locator('.mindmap-node').first().locator('rect').first().boundingBox()
+  const box = await node.locator('rect').first().boundingBox()
+  const grabX = box.x + 3
+  const grabY = box.y + box.height / 2
+  const targetX = origin.x + origin.width / 2 + dx * zoom - (box.width / 2 - 3)
+  const targetY = origin.y + origin.height / 2 + dy * zoom
+  await page.mouse.move(grabX, grabY, { steps: 25 })
+  await d.pause(300)
+  await page.mouse.down()
+  await page.mouse.move(targetX, targetY, { steps: 40 })
+  await page.mouse.up()
+  await d.pause(900)
+}
+
+/** Renseigne valeur et unité d'une grandeur (nœud dont le titre est le symbole) depuis la palette. */
+async function setQuantity(d, page, symbol, value, unit) {
+  const node = quantityNode(page, symbol)
   await selectNode(d, page, node)
   const tools = page.getByTestId('builder-tools')
   await d.type(tools.getByLabel('Valeur de la grandeur'), String(value))

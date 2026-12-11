@@ -306,14 +306,15 @@ const node = (id, label, x, y, extra = {}) => ({
   content: extra.content ?? '',
   mastery: extra.mastery ?? 'medium',
   zoneId: null,
-  style: { primaryColor: extra.color ?? '#dbeafe', shape: 'bubble', width: 220, height: 120, fontSize: 14 },
+  // Fond bleu foncé du thème (le titre et le contenu d'un nœud sont en clair : un fond clair les rendrait illisibles)
+  style: { primaryColor: extra.color ?? '#1E3A8A', shape: 'bubble', width: 220, height: 120, fontSize: 14, textColor: '#eef2ff' },
   layout: { x, y },
   collapsed: false,
   meta: { isSubject: !!extra.isSubject, order: extra.order ?? 1 }
 })
 
 function buildMindMap(title, rootLabel, children) {
-  const nodes = { root: node('root', rootLabel, 450, 330, { isSubject: true, order: 0, mastery: 'undefined', color: '#fde68a' }) }
+  const nodes = { root: node('root', rootLabel, 450, 330, { isSubject: true, order: 0, mastery: 'undefined' }) }
   const links = []
   children.forEach((child, i) => {
     const id = `n${i + 1}`
@@ -328,6 +329,69 @@ function buildMindMap(title, rootLabel, children) {
   return {
     id: `demo-${title}`,
     title,
+    subjectNodeId: 'root',
+    disciplineIds: [],
+    zones: [],
+    nodes,
+    links,
+    history: { stack: [], index: -1 },
+    updatedAt: new Date().toISOString()
+  }
+}
+
+// Carte « Les forces — synthèse » : la même que celle construite à l'écran dans la vidéo 1 (pesanteur et sa loi P = m·g
+// avec les grandeurs m et g, 2e loi de Newton, relation fondamentale, graphique, énergie cinétique). Couleurs du thème
+// par défaut de l'éditeur (fond bleu foncé, texte clair : contraste élevé) ; positions relatives au nœud central.
+function buildForcesMindMap() {
+  const ROOT = { x: 450, y: 330 }
+  const base = (id, label, dx, dy, extra = {}) => ({
+    id,
+    label,
+    type: 'text',
+    kinds: [],
+    content: '',
+    mastery: 'medium',
+    idCard: null,
+    idSystem: null,
+    zoneId: null,
+    style: { primaryColor: '#1E3A8A', shape: 'bubble', width: 220, height: 120, textColor: '#eef2ff', fontSize: 14, ...extra.style },
+    layout: { x: ROOT.x + dx, y: ROOT.y + dy },
+    collapsed: false,
+    ...extra.fields,
+    meta: { isSubject: !!extra.isSubject, parentId: extra.parent || null, order: extra.order ?? 1 }
+  })
+  const text = (id, label, body, dx, dy, parent, mastery) => base(id, label, dx, dy, { parent, fields: { content: body, mastery } })
+  const formula = (id, label, latex, dx, dy, parent) => base(id, label, dx, dy, { parent, fields: { type: 'formula', content: latex } })
+  const quantity = (id, symbol, value, unit, dx, dy, parent) =>
+    base(id, symbol, dx, dy, { parent, fields: { type: 'quantity', content: '', quantity: { symbol, value, unit } } })
+  const graph = (id, label, latex, dx, dy, parent) =>
+    base(id, label, dx, dy, {
+      parent,
+      style: { width: 340, height: 300 },
+      fields: { type: 'graph', content: latex, graph: { xMin: -10, xMax: 10, yMin: -6, yMax: 6, params: { a: 0.8 }, mode: 'plot' } }
+    })
+  const nodes = {}
+  const add = (n) => { nodes[n.id] = n }
+  add({ ...base('root', 'Forces et mouvement', 0, 0, { isSubject: true, order: 0 }), mastery: 'undefined', content: '' })
+  add(text('pesanteur', 'Pesanteur', 'Attraction exercée par la Terre sur un objet', -420, -360, 'root', 'high'))
+  add(formula('loiPesanteur', 'Loi de la pesanteur', 'P=m\\cdot g', -100, -360, 'pesanteur'))
+  add(quantity('masse', 'm', 5, 'kg', 170, -360, 'loiPesanteur'))
+  add(quantity('g', 'g', 9.81, 'N/kg', 170, -190, 'loiPesanteur'))
+  add(text('newton', '2e loi de Newton', 'Somme des forces = masse × accélération', 440, -130, 'root', 'medium'))
+  add(formula('relation', 'Relation fondamentale', 'F=m\\cdot a', 440, 60, 'newton'))
+  add(graph('trajectoire', 'Position en fonction du temps', 'y=\\frac{1}{2}a x^{2}', 500, 300, 'newton'))
+  add(text('energie', 'Énergie cinétique', "Énergie d'un objet en mouvement", -440, 120, 'root', 'medium'))
+  add(formula('loiEnergie', "Formule de l'énergie", 'E_{c}=\\frac{1}{2}\\cdot m\\cdot v^{2}', -440, 330, 'energie'))
+  const link = (id, from, to, type = 'appartenance') => ({ id, from, to, type, direction: 'forward' })
+  const links = [
+    link('l1', 'root', 'pesanteur'), link('l2', 'pesanteur', 'loiPesanteur'),
+    link('l3', 'loiPesanteur', 'masse', 'calcul'), link('l4', 'loiPesanteur', 'g', 'calcul'),
+    link('l5', 'root', 'newton'), link('l6', 'newton', 'relation'), link('l7', 'newton', 'trajectoire'),
+    link('l8', 'root', 'energie'), link('l9', 'energie', 'loiEnergie')
+  ]
+  return {
+    id: 'demo-Les forces — synthèse',
+    title: 'Les forces — synthèse',
     subjectNodeId: 'root',
     disciplineIds: [],
     zones: [],
@@ -504,14 +568,7 @@ async function seed({ withTodaySession }) {
     mmName: 'Les forces — synthèse',
     userId: lea.userId,
     subjectId: physique.subjectId,
-    mindMapJson: buildMindMap('Les forces — synthèse', 'Forces et mouvement', [
-      { label: 'Poids', content: L`$P = m \times g$`, mastery: 'high' },
-      { label: '2ᵉ loi de Newton', content: L`$\sum \vec{F} = m\,\vec{a}$`, mastery: 'medium', type: 'definition' },
-      { label: 'Principe d\'inertie', content: 'Somme des forces nulle ⇒ repos ou MRU', mastery: 'high', type: 'definition' },
-      { label: 'Actions réciproques', content: '3ᵉ loi de Newton', mastery: 'low' },
-      { label: 'Énergie cinétique', content: L`$E_c = \frac{1}{2} m v^2$`, mastery: 'medium', type: 'calcul' },
-      { label: 'Chute libre', content: 'Seule force : le poids', mastery: 'medium', type: 'causalite' }
-    ])
+    mindMapJson: buildForcesMindMap()
   })
   const mapDeriv = await db.Diagramme.create({
     mmName: 'Dérivées usuelles',

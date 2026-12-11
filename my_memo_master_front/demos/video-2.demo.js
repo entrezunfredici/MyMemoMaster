@@ -20,73 +20,47 @@ test('Vidéo 2 — parcours guidé de révision (ARE)', async ({ page }) => {
   await page.goto('/')
   await d.pause(1500)
 
-  // ── 2.1 Le calendrier de Léa ───────────────────────────────────────────────────────────────────────────
-  d.mark('2.1 Le calendrier de Léa')
-  await d.click(page.getByRole('link', { name: /Calendrier/ }).first(), { after: 2000 })
-  await expect(page).toHaveURL(/\/calendar/)
-  await d.click(page.getByRole('button', { name: 'Mois', exact: true }), { after: 2500 })
-  const ds = page.getByText(/DS Mécanique/).first()
-  await expect(ds).toBeVisible()
-  await d.hover(ds, 2500)
-  await d.click(ds, { after: 3000 })
-  await page.keyboard.press('Escape')
-  await d.pause(1500)
+  // ── 2.1 Lancer le parcours depuis l'accueil ───────────────────────────────────────────────────────────────
+  // Raccourci de l'accueil : il lance (ou reprend) la révision adaptative de la séance prévue aujourd'hui, sans passer
+  // par le calendrier ni la to-do (la planification est montrée dans la vidéo 1).
+  d.mark('2.1 Lancer le parcours de révision guidé')
+  const launchButton = page.getByRole('button', { name: 'Parcours de révision guidé' })
+  await expect(launchButton).toBeVisible()
+  await d.hover(launchButton, 3500)
+  await d.click(launchButton, { after: 2500 })
 
-  // ── 2.2 Planifier ses révisions ───────────────────────────────────────────────────────────────────────
-  d.mark('2.2 Planifier ses révisions')
-  await d.click(page.getByRole('button', { name: 'Planifier mes révisions' }), { after: 2000 })
-  const plan = page.getByRole('dialog', { name: /Plan de révision/ })
-  await expect(plan.locator('.proposal-item').first()).toBeVisible({ timeout: 30_000 })
-  await d.pause(2500)
-  const prefs = plan.getByText('Mes disponibilités')
-  if (await prefs.count()) await d.hover(prefs, 3500)
-  // Constat à l'écran (prise du 2026-12-10) : les séances proposées sont toutes COCHÉES par défaut, dans l'ordre
-  // chronologique ; la matière du DS n'est pas forcément en tête, mais ses séances portent la mention « Avant : DS ».
-  const items = plan.locator('.proposal-item')
-  const dsItems = items.filter({ hasText: /Avant : DS/ })
-  await d.hover(dsItems.first(), 4000)
-  expect(await dsItems.count(), 'des séances préparent le DS').toBeGreaterThanOrEqual(1)
-  // Elle ne garde que les séances qui préparent le DS : on décoche les autres.
-  const total = await items.count()
-  for (let i = 0; i < total; i++) {
-    const item = items.nth(i)
-    if (!(await item.innerText()).includes('Avant : DS')) {
-      await d.click(item.locator('input[type=checkbox]'), { after: 500 })
-    }
-  }
-  const kept = await plan.locator('.proposal-item input:checked').count()
-  await d.pause(1500)
-  await d.click(plan.getByRole('button', { name: new RegExp(`Ajouter ${kept} séances?`) }), { after: 2500 })
-  await d.pause(1500)
-
-  // ── 2.3 Lancer la séance du jour ──────────────────────────────────────────────────────────────────────
-  d.mark('2.3 Lancer la séance du jour')
-  await d.click(page.getByRole('link', { name: /To-?do/i }).first(), { after: 2000 })
-  await expect(page).toHaveURL(/\/todo/)
-  await expect(page.getByText(/Révision — Physique, mécanique/).first()).toBeVisible()
-  await d.hover(page.getByText(/Révision — Physique, mécanique/).first(), 2500)
-  await d.click(page.getByRole('button', { name: /Commencer ma révision/ }).first(), { after: 2500 })
-
-  // ── 2.4 L'écran de préparation ────────────────────────────────────────────────────────────────────────
-  d.mark("2.4 L'écran de préparation")
+  // ── 2.2 L'écran de préparation ────────────────────────────────────────────────────────────────────────
+  d.mark("2.2 L'écran de préparation")
   await expect(page.getByText(/Prévu au calendrier/)).toBeVisible()
   await d.pause(4500)
   await d.type(page.locator('#guided-start-minutes'), '8')
   await d.click(page.locator('#guided-start-new'), { after: 1500 })
   await d.click(page.getByRole('button', { name: 'Commencer ma révision' }), { after: 2500 })
 
-  // ── 2.5 Première activité : la carte mentale ──────────────────────────────────────────────────────────
-  d.mark('2.5 Première activité — la carte mentale')
+  // ── 2.3 Première activité : la carte mentale ──────────────────────────────────────────────────────────
+  d.mark('2.3 Première activité — la carte mentale')
   await expect(page.getByTestId('guided-proposal-reason')).toBeVisible()
   expect.soft(await page.getByRole('heading', { level: 2 }).first().innerText(), 'première activité = carte mentale').toMatch(/Carte mentale/i)
   await d.pause(4000)
   await d.click(page.getByTestId('guided-start-activity'), { after: 3000 })
   await expect(page).toHaveURL(/mindmaps/)
+  await expect(page.locator('.mindmap-node').first()).toBeVisible()
+  await d.pause(1500)
+  // La carte est plus grande que l'écran : Ctrl + molette pour dézoomer (60 %), puis on la fait glisser vers le haut
+  // (consultation en lecture seule : se déplacer et zoomer restent permis).
+  await page.mouse.move(960, 760, { steps: 15 })
+  await page.keyboard.down('Control')
+  for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 100); await d.pause(300) }
+  await page.keyboard.up('Control')
+  await page.mouse.move(250, 930, { steps: 15 })
+  await page.mouse.down()
+  await page.mouse.move(250, 750, { steps: 30 })
+  await page.mouse.up()
   await d.pause(5000)
   await d.click(page.getByRole('button', { name: /J.ai terminé de consulter/ }), { after: 2500 })
 
-  // ── 2.6 Les cartes, avec des erreurs volontaires ──────────────────────────────────────────────────────
-  d.mark('2.6 Les cartes, avec des erreurs volontaires')
+  // ── 2.4 Les cartes, avec des erreurs volontaires ──────────────────────────────────────────────────────
+  d.mark('2.4 Les cartes, avec des erreurs volontaires')
   // Constat à l'écran (prise du 2026-12-10) : « J'ai terminé de consulter » enchaîne directement sur la session de
   // cartes, sans repasser par l'écran « Ma révision ». On accepte les deux cas.
   await expect(page).toHaveURL(/flashcards|guided/)
@@ -110,10 +84,10 @@ test('Vidéo 2 — parcours guidé de révision (ARE)', async ({ page }) => {
   }
   await d.click(guidedNext, { after: 2500 })
 
-  // ── 2.7 Le moteur s'adapte, pause et reprise ──────────────────────────────────────────────────────────
+  // ── 2.5 Le moteur s'adapte, pause et reprise ──────────────────────────────────────────────────────────
   // Constat à l'écran (prise du 2026-12-10) : après la session de cartes, le parcours ouvre DIRECTEMENT la carte
   // mentale (remédiation, après 3 justes sur 6), sans repasser par l'écran « Ma révision » ni demander de confirmation.
-  d.mark("2.7 Le moteur s'adapte, pause et reprise")
+  d.mark("2.5 Le moteur s'adapte, pause et reprise")
   await expect(page).toHaveURL(/mindmaps/)
   await expect(page.getByRole('region', { name: 'Parcours de révision' })).toBeVisible()
   await d.hover(page.getByRole('region', { name: 'Parcours de révision' }), 6000)
@@ -123,8 +97,8 @@ test('Vidéo 2 — parcours guidé de révision (ARE)', async ({ page }) => {
   const resume = page.getByRole('button', { name: 'Reprendre', exact: true })
   await d.click(resume.first(), { after: 2500 })
 
-  // ── 2.8 Le bilan ──────────────────────────────────────────────────────────────────────────────────────
-  d.mark('2.8 Le bilan')
+  // ── 2.6 Le bilan ──────────────────────────────────────────────────────────────────────────────────────
+  d.mark('2.6 Le bilan')
   // Après « Reprendre », selon l'écran : écran « Ma révision » (Terminer ma révision) ou bandeau (Terminer).
   await d.pause(1500)
   const hubFinish = page.getByTestId('guided-hub-finish')

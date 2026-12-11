@@ -14646,3 +14646,10 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 - `demos/video-3.demo.js` : `showcase()` attend jusqu'à 5 s qu'un élément s'affiche (les pauses raccourcies laissaient la page « Mes badges » vide au moment de la capture).
 - Prises 1 à 4 rejouées et visionnées (images extraites) ; vidéo 4 avec `TWO_FACTOR_DISABLED=true` posé puis retiré du `.env`. Restent absents de l'écran en vidéo 3 : « Prochains badges » et le détail du badge.
 - Dette : titre « Deuxième loi de Newton » légèrement rogné par le bouton de repli ; séquence 1.2 longue (≈ 170 s) ; montage non fait.
+
+## 2026-12-11 — [IMP] Démos : formules saisies visuellement (vidéo 1), carte et parcours revus (vidéo 2)
+
+- `demos/video-1.demo.js` : la loi de la pesanteur (`P = m ⋅ g`) et l'énergie cinétique (`E_c = ½ ⋅ m ⋅ v²`) se saisissent dans l'éditeur visuel avec les boutons du clavier à onglets (indice, fraction, exposant, point ; Tab = placeholder suivant) via `fillInterpreterVisual` ; le graphique garde la zone brute. La grandeur `g` est déplacée par glisser-déposer (`moveNode`) pour ne pas recouvrir une branche. Nœud « Pesanteur » (le poids `P` est la grandeur) ; titres raccourcis pour ne pas être rognés par le bouton de repli.
+- `my_memo_master_api/scripts/seed-demo.js` : la carte « Les forces — synthèse » de Léa est reconstruite (`buildForcesMindMap`) à l'identique de celle de la vidéo 1 (formules, grandeurs m et g calculées, graphique). Les nœuds du seeder avaient un fond bleu clair avec le texte clair par défaut (illisible) : fond du thème `#1E3A8A` pour toutes les cartes du seeder.
+- `demos/video-2.demo.js` : la vidéo démarre par le bouton « Parcours de révision guidé » de l'accueil (calendrier, plan de révision et to-do retirés : la planification est montrée en vidéo 1) ; la carte de consultation est dézoomée (Ctrl + molette) et déplacée pour tenir à l'écran. Séquences renumérotées 2.1 à 2.6.
+- Prises 1 et 2 rejouées et visionnées. Les `.md` de `docs/demos/` (voix off) ne sont pas alignés.
