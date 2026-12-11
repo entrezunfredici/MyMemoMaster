@@ -9,9 +9,10 @@
 // Lancement :  npm run demo:video1      (sortie : demos/recordings/video-1/)
 import { defineConfig, devices } from '@playwright/test'
 
-// Facteur de zoom d'affichage des vidéos (110 % : au-delà, l'éditeur de carte mentale déborde). On le simule en
-// réduisant le viewport puis en enregistrant en 1920×1080 : le navigateur est mis à l'échelle à l'enregistrement.
-const ZOOM = Number(process.env.DEMO_ZOOM || 1.1)
+// Facteur de zoom d'affichage : 1 par défaut, viewport = taille de la vidéo (1920×1080). Playwright ne met PAS la page
+// à l'échelle quand le viewport est plus petit que la vidéo : l'image est posée en haut à gauche sur du gris. Un
+// DEMO_ZOOM > 1 réduit le viewport et laisse donc des bandes grises (à éviter).
+const ZOOM = Number(process.env.DEMO_ZOOM || 1)
 const WIDTH = 1920
 const HEIGHT = 1080
 

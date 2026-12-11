@@ -14638,3 +14638,11 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 
 - Modifié : `my_memo_master_front/demos/lib/demo.js`. Les vidéos n'ont plus de voix off (le présentateur commente à l'oral devant le jury). `mark()` affiche désormais le titre de la séquence en bandeau en bas de l'écran (conservé entre pages via sessionStorage ; pas de bandeau pour « Fin de la prise »). `pause()` et `hover()` sont multipliés par `DEMO_PAUSE` (0,5 par défaut ; `DEMO_PAUSE=1` rétablit le rythme d'origine). La saisie reste à vitesse humaine.
 - Non fait : prises non rejouées ; les `.md` de `docs/demos/` (texte de voix off) restent en notes de fond, non alignés.
+
+## 2026-12-11 — [FIX] Démos : image pleine 1920×1080, carte de la vidéo 1 revue, prises rejouées
+
+- `demos/playwright.demo.config.js` : `DEMO_ZOOM` passe à 1 (viewport = taille de la vidéo). Avec 1,1 la page n'occupait que 1744×982 en haut à gauche, sur fond gris (Playwright ne met pas la page à l'échelle quand le viewport est plus petit que la vidéo) : constaté en visionnant les images (ffmpeg installé via winget).
+- `demos/video-1.demo.js` : carte « Forces et mouvement » corrigée — décalages `at` relatifs au nœud central (et non au parent), zoom 80 %, titres des formules et du graphique renommés, sélection du nœud avant d'ouvrir l'interpréteur (le double-clic dans un graphique ne sélectionne pas le nœud, or la fenêtre de l'interpréteur vit dans la palette du nœud sélectionné).
+- `demos/video-3.demo.js` : `showcase()` attend jusqu'à 5 s qu'un élément s'affiche (les pauses raccourcies laissaient la page « Mes badges » vide au moment de la capture).
+- Prises 1 à 4 rejouées et visionnées (images extraites) ; vidéo 4 avec `TWO_FACTOR_DISABLED=true` posé puis retiré du `.env`. Restent absents de l'écran en vidéo 3 : « Prochains badges » et le détail du badge.
+- Dette : titre « Deuxième loi de Newton » légèrement rogné par le bouton de repli ; séquence 1.2 longue (≈ 170 s) ; montage non fait.

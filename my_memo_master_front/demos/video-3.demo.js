@@ -15,6 +15,8 @@ saveVideoHook(test, OUT, 'video-3.webm')
 async function showcase(d, page, texts, ms = 2200) {
   for (const text of texts) {
     const target = page.getByText(text).first()
+    // Les pauses sont raccourcies : on laisse jusqu'à 5 s au contenu pour se charger avant de le déclarer absent.
+    await target.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
     if (await target.count()) await d.hover(target, ms)
     else console.log(`[video-3] (absent de l'écran) ${text}`)
   }

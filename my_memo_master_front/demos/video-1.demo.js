@@ -55,19 +55,22 @@ test('Vidéo 1 — parcours guidé de création', async ({ page }) => {
   await d.pause(1200)
   await d.click(mm.getByRole('button', { name: 'Créer', exact: true }), { after: 2500 })
 
-  // L'éditeur s'ouvre avec le nœud central. On dézoome (70 %) pour que toute la carte tienne à l'écran, puis on
-  // place chaque item par ⇧ + clic (position maîtrisée, pas de chevauchement) : types texte, formule et graphique.
+  // L'éditeur s'ouvre avec le nœud central. On dézoome (80 %) pour que toute la carte tienne à l'écran, puis on
+  // place chaque item par ⇧ + clic. Les décalages `at` sont en unités du plan, RELATIFS AU NŒUD CENTRAL (pas au
+  // parent) : la disposition est pensée d'un bloc pour éviter tout chevauchement. Les grandeurs créées par la
+  // proposition « Créer les grandeurs » tombent à (+270, 0) et (−229, +209) de leur formule.
   const nodes = page.locator('.mindmap-node')
   await expect(nodes.first()).toBeVisible()
   await d.pause(1500)
   const zoomOut = page.locator('.mindmap-board__zoom').getByRole('button', { name: 'Zoom arrière' })
-  for (let i = 0; i < 3; i++) await d.click(zoomOut, { after: 400 })
+  for (let i = 0; i < 2; i++) await d.click(zoomOut, { after: 400 })
   await d.pause(800)
 
-  // Branche 1 — Poids : texte, formule P = m × g, puis les grandeurs m et g qui calculent le résultat.
-  const poids = await addNode(d, page, { parent: nodes.first(), type: 'text', at: [-380, -300] })
+  // Branche 1 (en haut à gauche) — Poids : texte, formule P = m × g, puis les grandeurs m et g qui la calculent.
+  const poids = await addNode(d, page, { parent: nodes.first(), type: 'text', at: [-420, -360] })
   await renameNode(d, page, poids, 'Poids', 'Force exercée par la Terre sur un objet')
-  const formulePoids = await addNode(d, page, { parent: poids, type: 'formula', at: [-40, -240] })
+  const formulePoids = await addNode(d, page, { parent: poids, type: 'formula', at: [-100, -360] })
+  await renameNode(d, page, formulePoids, 'Formule du poids', null)
   await fillInterpreter(d, page, formulePoids, '.mindmap-node__formula', 'P = m \\times g')
   // La carte propose de créer les grandeurs des variables de la formule : on accepte.
   await expect(page.getByText('Créer les grandeurs de la formule ?')).toBeVisible()
@@ -80,13 +83,15 @@ test('Vidéo 1 — parcours guidé de création', async ({ page }) => {
   await expect(formulePoids.getByText(/49[.,]0/)).toBeVisible()
   await d.hover(formulePoids, 3500)
 
-  // Branche 2 — Deuxième loi de Newton : texte, formule F = m × a et graphique de x(t) avec curseur.
-  const newton = await addNode(d, page, { parent: nodes.first(), type: 'text', at: [420, -250] })
+  // Branche 2 (à droite) — Deuxième loi de Newton : texte, formule F = m × a et graphique avec curseur.
+  const newton = await addNode(d, page, { parent: nodes.first(), type: 'text', at: [440, -130] })
   await renameNode(d, page, newton, 'Deuxième loi de Newton', 'Somme des forces = masse × accélération')
-  const formuleNewton = await addNode(d, page, { parent: newton, type: 'formula', at: [360, 0] })
+  const formuleNewton = await addNode(d, page, { parent: newton, type: 'formula', at: [440, 60] })
+  await renameNode(d, page, formuleNewton, 'Relation fondamentale', null)
   await fillInterpreter(d, page, formuleNewton, '.mindmap-node__formula', 'F = m \\times a')
   await dismissVariablePrompt(d, page)
-  const graphique = await addNode(d, page, { parent: newton, type: 'graph', at: [60, 440] })
+  const graphique = await addNode(d, page, { parent: newton, type: 'graph', at: [500, 300] })
+  await renameNode(d, page, graphique, 'Position en fonction du temps', null)
   await fillInterpreter(d, page, graphique, '.mmgraph__empty', 'y = \\frac{1}{2} a x^{2}')
   await expect(graphique.locator('.mmgraph__curve')).toBeVisible()
   await d.pause(1500)
@@ -101,10 +106,11 @@ test('Vidéo 1 — parcours guidé de création', async ({ page }) => {
   await d.click(graphique.getByRole('button', { name: 'Formule', exact: true }), { after: 2500 })
   await d.click(graphique.getByRole('button', { name: 'Graphique', exact: true }), { after: 1500 })
 
-  // Branche 3 — Énergie cinétique : texte et formule.
-  const energie = await addNode(d, page, { parent: nodes.first(), type: 'text', at: [-380, 280] })
+  // Branche 3 (en bas à gauche) — Énergie cinétique : texte et formule.
+  const energie = await addNode(d, page, { parent: nodes.first(), type: 'text', at: [-440, 120] })
   await renameNode(d, page, energie, 'Énergie cinétique', "Énergie d'un objet en mouvement")
-  const formuleEnergie = await addNode(d, page, { parent: energie, type: 'formula', at: [-320, 50] })
+  const formuleEnergie = await addNode(d, page, { parent: energie, type: 'formula', at: [-440, 330] })
+  await renameNode(d, page, formuleEnergie, "Formule de l'énergie", null)
   await fillInterpreter(d, page, formuleEnergie, '.mindmap-node__formula', 'E_c = \\frac{1}{2} \\times m \\times v^{2}')
   await dismissVariablePrompt(d, page)
   await d.pause(2500)
@@ -227,7 +233,7 @@ async function clickEmpty(page) {
 
 /**
  * Renomme le titre d'un nœud (double-clic sur le TITRE) et remplace son contenu (double-clic sur le contenu).
- * `body` vide : le contenu est effacé.
+ * `body` vide : le contenu est effacé ; `null` : le contenu n'est pas touché.
  */
 async function renameNode(d, page, node, title, body = '') {
   const titleEl = node.locator('.mindmap-node__title')
@@ -237,6 +243,7 @@ async function renameNode(d, page, node, title, body = '') {
   await page.keyboard.type(title, { delay: 70 })
   await clickEmpty(page) // valide la saisie
   await d.pause(700)
+  if (body === null) return // formule / graphique : pas de contenu texte
   const bodyEl = node.locator('.mindmap-node__body')
   await d.moveTo(bodyEl)
   await bodyEl.dblclick()
@@ -294,6 +301,9 @@ async function addNode(d, page, { parent, type, at: [dx, dy] }) {
 
 /** Ouvre l'interpréteur depuis un nœud (double-clic sur `selector`), saisit du LaTeX dans la zone brute et l'insère. */
 async function fillInterpreter(d, page, node, selector, latex) {
+  // La fenêtre de l'interpréteur vit dans la palette du nœud sélectionné : le double-clic dans un graphique ne
+  // sélectionne pas le nœud (pointerdown arrêté), et le renommage vient de désélectionner. On le sélectionne donc.
+  await selectNode(d, page, node)
   const zone = node.locator(selector)
   await d.moveTo(zone)
   await zone.dblclick()
