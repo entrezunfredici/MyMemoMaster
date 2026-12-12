@@ -14703,3 +14703,9 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 - **Prod (préparé, non déployé)** : `AUTH_JWT_EXPIRES_IN` passe à `15m` dans `helm/values.yaml` (valeur de base, donc prod ET préprod) et `k8s/prod/configmap.yml` (ancien manifeste, cohérence). La surcharge temporaire dans `helm/values-preprod.yaml` est retirée (devenue redondante). `values-prod.yaml` : `CORS_ORIGIN=https://app.my-memo-master.com`, API sur `api.my-memo-master.com` (même site → `SameSite=Lax` suffisant) ; aucun `AUTH_COOKIE_*` à ajouter.
 - **Au déploiement prod** : le CD part de `main` ; l'API et le front sont déployés ensemble par Helm (rolloutTimestamp). Les sessions web ouvertes sont fermées une fois (reconnexion). Android inchangé (mode corps de requête). Vérifier ensuite : `kubectl -n mymemomaster get cm mmm-prod-config -o jsonpath='{.data.AUTH_JWT_EXPIRES_IN}'`, cookie `mmm_refresh` posé sur `api.my-memo-master.com`.
 - **Dette** : `k8s/preprod/configmap.yml` et `k8s/prod/configmap.yml` sont l'ancien chemin (remplacé par Helm) ; `e2e/session-cookie.spec.js` toujours jamais exécuté contre la stack Docker.
+
+## 2026-12-12 — Application Android 1.3 (versionCode 4)
+
+- `android/app/build.gradle` : `versionCode 4` / `versionName "1.3"`. `npm run build:mobile:prod` puis `bundleRelease` + `assembleDebug` : build OK, `.aab` signé (`jarsigner -verify`).
+- Embarque le front avec la session par cookie : sur Android (`window.Capacitor.isNativePlatform()`), le comportement reste en mode corps de requête (refresh token en localStorage), sans cookie.
+- Fichier à envoyer à Google Play : `my_memo_master_front/android/app/build/outputs/bundle/release/app-release.aab`.
