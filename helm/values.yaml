@@ -41,7 +41,8 @@ config:
   # À passer à "2" EN MÊME TEMPS que l'activation du proxy Cloudflare : le mettre
   # à 2 sans Cloudflare devant rend l'en-tête X-Forwarded-For falsifiable.
   TRUST_PROXY_HOPS: "1"
-  AUTH_JWT_EXPIRES_IN: 1d
+  # Access token court : la session web est renouvelée par le cookie httpOnly de refresh
+  AUTH_JWT_EXPIRES_IN: 15m
   PG_DB: mymemomasterdb
   PG_PORT: "5432"
   DB_SYNC_MAX_RETRIES: "5"

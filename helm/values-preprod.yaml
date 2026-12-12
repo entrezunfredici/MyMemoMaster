@@ -19,9 +19,6 @@ config:
   # devant l'API (Cloudflare + ingress-nginx).
   TRUST_PROXY_HOPS: "2"
   ENVIRONMENT: preprod
-  # Access token court : la session web est renouvelée par le cookie httpOnly de refresh
-  # (test en preprod avant la prod, qui reste à 1d dans values.yaml).
-  AUTH_JWT_EXPIRES_IN: 15m
   API_PUBLIC_URL: https://preprod-api.my-memo-master.com
   CORS_ORIGIN: https://preprod.my-memo-master.com,https://localhost
   APP_FRONT_URL: https://preprod.my-memo-master.com

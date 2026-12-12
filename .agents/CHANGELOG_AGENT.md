@@ -14696,3 +14696,10 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
   2. Réduire `AUTH_JWT_EXPIRES_IN` de `1d` à `15m` dans `helm/values.yaml`, `k8s/preprod/configmap.yml` et `k8s/prod/configmap.yml` (le renouvellement par cookie est transparent). Valeur actuelle laissée intacte volontairement.
   3. Prévenir que les sessions web ouvertes seront fermées une fois (reconnexion).
   4. Tester dans un vrai navigateur sur la préprod : connexion, rechargement, déconnexion, connexion OAuth, double authentification.
+
+## 2026-12-12 — Session par cookie : validée en préprod, préparation du déploiement prod
+
+- **Préprod** : déployée (release Helm `mmm-preprod` révision 36, `AUTH_JWT_EXPIRES_IN=15m`), session par cookie testée à la main par l'utilisateur : fonctionne.
+- **Prod (préparé, non déployé)** : `AUTH_JWT_EXPIRES_IN` passe à `15m` dans `helm/values.yaml` (valeur de base, donc prod ET préprod) et `k8s/prod/configmap.yml` (ancien manifeste, cohérence). La surcharge temporaire dans `helm/values-preprod.yaml` est retirée (devenue redondante). `values-prod.yaml` : `CORS_ORIGIN=https://app.my-memo-master.com`, API sur `api.my-memo-master.com` (même site → `SameSite=Lax` suffisant) ; aucun `AUTH_COOKIE_*` à ajouter.
+- **Au déploiement prod** : le CD part de `main` ; l'API et le front sont déployés ensemble par Helm (rolloutTimestamp). Les sessions web ouvertes sont fermées une fois (reconnexion). Android inchangé (mode corps de requête). Vérifier ensuite : `kubectl -n mymemomaster get cm mmm-prod-config -o jsonpath='{.data.AUTH_JWT_EXPIRES_IN}'`, cookie `mmm_refresh` posé sur `api.my-memo-master.com`.
+- **Dette** : `k8s/preprod/configmap.yml` et `k8s/prod/configmap.yml` sont l'ancien chemin (remplacé par Helm) ; `e2e/session-cookie.spec.js` toujours jamais exécuté contre la stack Docker.
