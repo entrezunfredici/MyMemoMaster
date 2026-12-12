@@ -7,7 +7,8 @@
  * contrôlées, contraste inclus. Le message de fin de session n'est pas audité ici : il demande un parcours
  * complet (cartes dues ou exercice corrigé) ; il est couvert par axe-core en jsdom (test/components/GamificationDaily.test.js).
  */
-import { test, expect, devices } from '@playwright/test'
+import { devices } from '@playwright/test'
+import { test, expect } from './helpers/test.js'
 import AxeBuilder from '@axe-core/playwright'
 
 test.skip(!!process.env.A11Y_BASE_URL, 'API simulée : audit réservé à la version buildée locale')

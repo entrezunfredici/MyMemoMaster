@@ -126,7 +126,9 @@ app.use(
       }
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    // credentials : le front web envoie le cookie httpOnly du refresh token (voir helpers/authCookie.js)
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Auth-Mode']
   })
 )
 

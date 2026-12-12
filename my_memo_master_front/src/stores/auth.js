@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { notif } from '@/helpers/notif.js'
 import router from '@/router'
-import { api } from '@/helpers/api'
+import { api, refreshAccessToken } from '@/helpers/api'
+import { isCookieAuth } from '@/helpers/authMode'
 import { isValidEmail } from '@/helpers/functions.js'
 import { missingsElementsPassword } from '@/helpers/functions.js'
 import { useGuidedTourStore } from '@/stores/guidedTour'
@@ -27,7 +28,11 @@ const extractApiError = (resp, fallback = 'Une erreur est survenue.') => {
 export const useAuthStore = defineStore('auth', {
   persist: {
     // Seules les données d'authentification sont persistées — pas les champs de formulaire.
-    paths: ['token', 'refreshToken', 'user', 'authenticated'],
+    // CHOIX: sur le web, ni le jeton d'accès ni le refresh token ne sont écrits dans le localStorage
+    // RAISON: un script injecté (XSS) pourrait les lire ; le refresh token est dans un cookie httpOnly
+    //         et le jeton d'accès est récupéré au démarrage par `restoreToken`. L'application Android
+    //         garde le stockage local (cookie tiers bloqué par la WebView).
+    paths: isCookieAuth() ? ['user', 'authenticated'] : ['token', 'refreshToken', 'user', 'authenticated'],
   },
   state: () => ({
     authentication: {
@@ -96,6 +101,9 @@ export const useAuthStore = defineStore('auth', {
     async checkSession() {
       if (!this.authenticated && !this.token) return false
 
+      // Web : le jeton d'accès n'est pas persisté, on le redemande au cookie avant de contrôler le compte
+      if (!(await this.restoreToken())) return this.authenticated
+
       const userId = this.user?.userId ?? decodeJwtPayload(this.token)?.id
       if (!this.token || !userId) {
         this.logout(false)
@@ -119,6 +127,25 @@ export const useAuthStore = defineStore('auth', {
       }
 
       return true
+    },
+
+    /**
+     * Redonne un jeton d'accès à une session ouverte après un rechargement de page (web : via le cookie httpOnly).
+     *
+     * @returns {Promise<boolean>} true si un jeton est disponible, false sinon (session fermée si elle est refusée,
+     *   conservée si l'API est injoignable)
+     */
+    async restoreToken() {
+      if (this.token) return true
+      if (!this.authenticated) return false
+
+      const refreshed = await refreshAccessToken()
+      if (refreshed === true) return true
+      if (refreshed === false) {
+        this.logout(false)
+        notif.notify('Votre session a expiré, veuillez vous reconnecter.', 'info')
+      }
+      return false
     },
 
     async updateUserInfos() {
@@ -560,6 +587,7 @@ export const useAuthStore = defineStore('auth', {
 
     logout(notify = true, redirect = '/auth') {
       const rt = this.refreshToken
+      const wasAuthenticated = this.authenticated
 
       this.authenticated = false
       this.user = {}
@@ -573,8 +601,9 @@ export const useAuthStore = defineStore('auth', {
       useBadgesStore().reset()
 
       // Révocation côté serveur — best effort, fire and forget
-      if (rt) {
-        api.post('users/logout', { refreshToken: rt }).catch(() => {})
+      // Web : l'API lit et efface le cookie ; mobile : on envoie le refresh token
+      if (isCookieAuth() ? wasAuthenticated : rt) {
+        api.post('users/logout', isCookieAuth() ? {} : { refreshToken: rt }).catch(() => {})
       }
 
       if (redirect) {

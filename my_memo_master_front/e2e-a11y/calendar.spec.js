@@ -6,7 +6,7 @@
  * API simulée : aucune dépendance à un backend. Dates calculées sur le mois courant pour que les
  * événements soient toujours visibles à l'ouverture.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test.js'
 import AxeBuilder from '@axe-core/playwright'
 
 test.skip(!!process.env.A11Y_BASE_URL, 'API simulée : audit réservé à la version buildée locale')

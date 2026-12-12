@@ -13,6 +13,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { notif } from '@/helpers/notif'
 import { announcePractice, isPracticeEndpoint } from '@/helpers/practiceEvents'
+import { isCookieAuth } from '@/helpers/authMode'
 
 const SECURITY_MODES = {
   PUBLIC: 'public',
@@ -208,37 +209,69 @@ const attachPrivateCredentials = async (config) => {
   console.warn(`Unknown API security mode "${NORMALISED_SECURITY_MODE}". No private headers added.`);
 };
 
+// CHOIX: `withCredentials` + `X-Auth-Mode: cookie` seulement sur le web
+// RAISON: le refresh token est dans un cookie httpOnly ; l'en-tête personnalisé force un preflight CORS
+//         (garde CSRF côté API) et dit à l'API de ne pas renvoyer le refresh token dans le corps
+const COOKIE_AUTH = isCookieAuth()
+
 const axiosApi = axios.create({
   baseURL: VITE_API_URL,
   timeout: 10000,
-  headers: {},
+  withCredentials: COOKIE_AUTH,
+  headers: COOKIE_AUTH ? { 'X-Auth-Mode': 'cookie' } : {},
   validateStatus(status) {
     return status >= 200 && status < 500
   },
 })
 
-let _isRefreshing = false
+// Promesse partagée : les appels simultanés (démarrage, plusieurs 401 en rafale) attendent le même
+// renouvellement, car le refresh token pivote à chaque usage et un second appel le ferait échouer.
+let _refreshPromise = null
 
-async function _tryRefreshToken() {
+async function _doRefresh() {
   const authStore = useAuthStore()
-  if (!authStore.refreshToken || _isRefreshing) return false
+  // Web : le cookie httpOnly part tout seul. Mobile : le refresh token est dans le store.
+  if (!COOKIE_AUTH && !authStore.refreshToken) return false
 
-  _isRefreshing = true
   try {
-    const resp = await axiosApi.post('users/refresh-token', {
-      refreshToken: authStore.refreshToken
-    })
+    // CHOIX: `_retried: true` sur la requête de renouvellement elle-même
+    // RAISON: un 401 de /refresh-token passerait sinon par l'intercepteur de réponse, qui rappellerait
+    //         `refreshAccessToken` et attendrait la promesse partagée... dont il fait partie (blocage définitif)
+    const resp = await axiosApi.post(
+      'users/refresh-token',
+      COOKIE_AUTH ? {} : { refreshToken: authStore.refreshToken },
+      { _retried: true }
+    )
     if (resp?.status === 200 && resp.data?.token) {
       authStore.token = resp.data.token
-      authStore.refreshToken = resp.data.refreshToken ?? null
+      if (!COOKIE_AUTH) authStore.refreshToken = resp.data.refreshToken ?? null
       return true
     }
     return false
   } catch {
-    return false
-  } finally {
-    _isRefreshing = false
+    // API injoignable : on ne sait pas si la session est valide
+    return null
   }
+}
+
+/**
+ * Renouvelle le jeton d'accès (cookie httpOnly sur le web, refresh token du store sur mobile).
+ *
+ * @returns {Promise<boolean|null>} true si renouvelé, false si la session est refusée, null si l'API est injoignable
+ */
+export function refreshAccessToken() {
+  if (!_refreshPromise) {
+    _refreshPromise = _doRefresh().finally(() => {
+      _refreshPromise = null
+    })
+  }
+  return _refreshPromise
+}
+
+async function _tryRefreshToken() {
+  // Pas de session ouverte (ex. mauvais mot de passe → 401) : rien à renouveler
+  if (!useAuthStore().authenticated) return false
+  return (await refreshAccessToken()) === true
 }
 
 axiosApi.interceptors.request.use(async (config) => {

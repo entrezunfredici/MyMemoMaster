@@ -88,6 +88,7 @@ des dépendances, build, audit de contraste RGAA). Elles ne déclenchent **aucun
 
 ## Points de vigilance
 
+- Le front web utilise un cookie `httpOnly` pour le refresh token (DECISIONS 2026-12-12), mais pas l'application : la WebView est sur `https://localhost`, cross-site avec l'API, qui bloquerait ce cookie tiers. Elle continue donc d'envoyer et de stocker les jetons sans l'en-tête `X-Auth-Mode`.
 - Le jeton de session est dans le `localStorage` de la WebView (pas de stockage sécurisé natif) ; `allowBackup` est donc
   désactivé dans le manifeste pour qu'il ne soit pas restauré sur un autre appareil.
 - Pas de mode hors-ligne : sans réseau, l'app affiche « Impossible de joindre le serveur ».

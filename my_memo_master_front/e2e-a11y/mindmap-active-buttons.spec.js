@@ -3,7 +3,7 @@
  * lisibles. Régression : la règle `:hover` (spécificité 0,3,0) l'emportait sur l'état actif (0,2,0), et le
  * bouton qu'on venait de cliquer devenait blanc sur fond clair. L'API est simulée (fixtures/mindmap.js).
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test.js'
 import { DIAGRAM } from './fixtures/mindmap.js'
 
 const SESSION = { token: 'a11y-audit', refreshToken: 'a11y-audit', authenticated: true, user: { userId: 1, id: 1, roleId: 1, firstName: 'Audit', lastName: 'RGAA', email: 'audit@example.test' } }

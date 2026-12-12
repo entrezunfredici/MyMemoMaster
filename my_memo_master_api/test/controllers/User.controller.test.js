@@ -226,6 +226,41 @@ describe('User Controller', () => {
       expect(res.body.refreshToken).toBeDefined()
     })
 
+    it('200 — mode cookie : refresh token dans un cookie httpOnly, absent du corps', async () => {
+      const mockUser = { userId: 1, name: 'Bob', email: 'bob@example.com', role: 'user', hasValidatedEmail: true }
+      userService.findByEmail.mockResolvedValue(mockUser)
+      userService.verifyPassword.mockResolvedValue(true)
+      userService.setRefreshToken.mockResolvedValue()
+      userService.updateLoginDate.mockResolvedValue()
+
+      const res = await request(app)
+        .post('/api/v1/users/login')
+        .set('X-Auth-Mode', 'cookie')
+        .send({ email: 'bob@example.com', password: 'Password123' })
+
+      expect(res.status).toBe(200)
+      expect(res.body.token).toBeDefined()
+      expect(res.body.refreshToken).toBeUndefined()
+      const cookie = res.headers['set-cookie'].find((c) => c.startsWith('mmm_refresh='))
+      expect(cookie).toMatch(/HttpOnly/i)
+      expect(cookie).toMatch(/SameSite=Lax/i)
+      expect(cookie).toMatch(/Path=\/api\/v1\/users/)
+    })
+
+    it('200 — sans en-tête X-Auth-Mode : aucun cookie posé (compatibilité mobile)', async () => {
+      const mockUser = { userId: 1, name: 'Bob', email: 'bob@example.com', role: 'user', hasValidatedEmail: true }
+      userService.findByEmail.mockResolvedValue(mockUser)
+      userService.verifyPassword.mockResolvedValue(true)
+      userService.setRefreshToken.mockResolvedValue()
+      userService.updateLoginDate.mockResolvedValue()
+
+      const res = await request(app)
+        .post('/api/v1/users/login')
+        .send({ email: 'bob@example.com', password: 'Password123' })
+
+      expect(res.headers['set-cookie']).toBeUndefined()
+    })
+
     it('401 — utilisateur introuvable (identifiants invalides)', async () => {
       userService.findByEmail.mockResolvedValue(null)
 
@@ -563,11 +598,41 @@ describe('User Controller', () => {
       expect(userService.setRefreshToken).not.toHaveBeenCalled()
     })
 
-    it('400 — refreshToken absent du body', async () => {
+    it('200 — mode cookie : lit le refresh token dans le cookie et le fait pivoter dans le cookie', async () => {
+      userService.verifyRefreshToken.mockResolvedValue({ userId: 1 })
+      userService.setRefreshToken.mockResolvedValue()
+
+      const res = await request(app)
+        .post('/api/v1/users/refresh-token')
+        .set('X-Auth-Mode', 'cookie')
+        .set('Cookie', `mmm_refresh=${FAKE_RT}`)
+        .send({})
+
+      expect(res.status).toBe(200)
+      expect(userService.verifyRefreshToken).toHaveBeenCalledWith(FAKE_RT)
+      expect(res.body.token).toBeDefined()
+      expect(res.body.refreshToken).toBeUndefined()
+      expect(res.headers['set-cookie'].some((c) => c.startsWith('mmm_refresh=') && /HttpOnly/i.test(c))).toBe(true)
+    })
+
+    it('401 — mode cookie : cookie invalide, le cookie est effacé', async () => {
+      userService.verifyRefreshToken.mockResolvedValue(null)
+
+      const res = await request(app)
+        .post('/api/v1/users/refresh-token')
+        .set('X-Auth-Mode', 'cookie')
+        .set('Cookie', `mmm_refresh=${FAKE_RT}`)
+        .send({})
+
+      expect(res.status).toBe(401)
+      expect(res.headers['set-cookie'].some((c) => c.startsWith('mmm_refresh=;'))).toBe(true)
+    })
+
+    it('401 — ni cookie ni refreshToken dans le body', async () => {
       const res = await request(app).post('/api/v1/users/refresh-token').send({})
 
-      expect(res.status).toBe(400)
-      expect(res.body.errors).toBeDefined()
+      expect(res.status).toBe(401)
+      expect(userService.verifyRefreshToken).not.toHaveBeenCalled()
     })
 
     it('500 — le service échoue', async () => {
@@ -610,11 +675,27 @@ describe('User Controller', () => {
       expect(tokenBlacklist.revokeUserTokens).not.toHaveBeenCalled()
     })
 
-    it('400 — refreshToken absent du body', async () => {
+    it('200 — mode cookie : révoque la session du cookie et l\'efface', async () => {
+      userService.verifyRefreshToken.mockResolvedValue({ userId: 1 })
+      userService.clearRefreshToken.mockResolvedValue()
+      tokenBlacklist.revokeUserTokens.mockResolvedValue()
+
+      const res = await request(app)
+        .post('/api/v1/users/logout')
+        .set('X-Auth-Mode', 'cookie')
+        .set('Cookie', `mmm_refresh=${FAKE_RT}`)
+        .send({})
+
+      expect(res.status).toBe(200)
+      expect(userService.clearRefreshToken).toHaveBeenCalledWith(1)
+      expect(res.headers['set-cookie'].some((c) => c.startsWith('mmm_refresh=;'))).toBe(true)
+    })
+
+    it('200 — idempotent sans cookie ni refreshToken', async () => {
       const res = await request(app).post('/api/v1/users/logout').send({})
 
-      expect(res.status).toBe(400)
-      expect(res.body.errors).toBeDefined()
+      expect(res.status).toBe(200)
+      expect(userService.verifyRefreshToken).not.toHaveBeenCalled()
     })
 
     it('500 — le service échoue', async () => {

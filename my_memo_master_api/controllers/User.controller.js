@@ -8,6 +8,13 @@ const logger = require('../helpers/logger')
 const tokenBlacklist = require('../helpers/tokenBlacklist')
 const { issueSession, sendTwoFactorCode } = require('../helpers/authSession')
 const {
+  isCookieMode,
+  readRefreshCookie,
+  setRefreshCookie,
+  clearRefreshCookie,
+  sendSession
+} = require('../helpers/authCookie')
+const {
   isTwoFactorMandatory,
   isTwoFactorRequired,
   signChallengeToken,
@@ -95,7 +102,7 @@ exports.login = async (req, res) => {
       })
     }
 
-    res.status(200).send(await issueSession(user.userId))
+    sendSession(req, res, await issueSession(user.userId))
   } catch (error) {
     logger.error(error?.message || error)
     res.status(500).send({ message: 'Erreur lors de la connexion.' })
@@ -121,7 +128,7 @@ exports.verifyTwoFactor = async (req, res) => {
       return res.status(401).send({ message: 'Code invalide ou expiré.' })
     }
 
-    res.status(200).send(await issueSession(userId))
+    sendSession(req, res, await issueSession(userId))
   } catch (error) {
     logger.error(error?.message || error)
     res.status(500).send({ message: 'Erreur lors de la vérification du code.' })
@@ -177,9 +184,14 @@ exports.setTwoFactor = async (req, res) => {
 
 exports.refreshToken = async (req, res) => {
   try {
-    const { refreshToken } = req.body
+    // Le cookie httpOnly (front web) prime ; le corps reste accepté pour l'application mobile
+    const refreshToken = readRefreshCookie(req) || req.body.refreshToken
+    if (!refreshToken) return res.status(401).send({ message: 'Token de rafraîchissement requis.' })
     const user = await userService.verifyRefreshToken(refreshToken)
-    if (!user) return res.status(401).send({ message: 'Token de rafraîchissement invalide ou expiré.' })
+    if (!user) {
+      if (isCookieMode(req)) clearRefreshCookie(res)
+      return res.status(401).send({ message: 'Token de rafraîchissement invalide ou expiré.' })
+    }
 
     const expiresIn = process.env.AUTH_JWT_EXPIRES_IN || '15m'
     const token = jwt.sign({ id: user.userId }, process.env.AUTH_JWT_SECRET, { expiresIn })
@@ -190,6 +202,10 @@ exports.refreshToken = async (req, res) => {
     const refreshTokenExpiresAt = new Date(Date.now() + refreshTokenDays * 24 * 60 * 60 * 1000)
     await userService.setRefreshToken(user.userId, newRefreshToken, refreshTokenExpiresAt)
 
+    if (isCookieMode(req)) {
+      setRefreshCookie(res, newRefreshToken)
+      return res.status(200).send({ token })
+    }
     res.status(200).send({ token, refreshToken: newRefreshToken })
   } catch (error) {
     logger.error(error?.message || error)
@@ -199,7 +215,8 @@ exports.refreshToken = async (req, res) => {
 
 exports.logout = async (req, res) => {
   try {
-    const { refreshToken } = req.body
+    const refreshToken = readRefreshCookie(req) || req.body.refreshToken
+    if (isCookieMode(req)) clearRefreshCookie(res)
     if (refreshToken) {
       const user = await userService.verifyRefreshToken(refreshToken)
       if (user) {

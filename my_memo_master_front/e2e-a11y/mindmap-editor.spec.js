@@ -9,7 +9,7 @@
  *
  * L'API est simulée (aucun backend) : la carte vient de fixtures/mindmap.js.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test.js'
 import AxeBuilder from '@axe-core/playwright'
 import { DIAGRAM } from './fixtures/mindmap.js'
 import { measureContrast } from './helpers/contrast.js'

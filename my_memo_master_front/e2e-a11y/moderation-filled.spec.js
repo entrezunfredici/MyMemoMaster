@@ -6,7 +6,7 @@
  * API simulée : session injectée dans localStorage, visite guidée marquée vue, endpoints de modération simulés.
  * Toutes les règles WCAG 2.1 A/AA d'axe-core sont contrôlées, contraste inclus.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test.js'
 import AxeBuilder from '@axe-core/playwright'
 
 test.skip(!!process.env.A11Y_BASE_URL, 'API simulée : audit réservé à la version buildée locale')

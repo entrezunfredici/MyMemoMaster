@@ -2,14 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 
-const { mockGet, mockPost, mockNotify, mockPush } = vi.hoisted(() => ({
+const { mockGet, mockPost, mockRefresh, mockNotify, mockPush } = vi.hoisted(() => ({
   mockGet: vi.fn(),
   mockPost: vi.fn(),
+  mockRefresh: vi.fn(),
   mockNotify: vi.fn(),
   mockPush: vi.fn(),
 }))
 
-vi.mock('@/helpers/api', () => ({ api: { get: mockGet, post: mockPost } }))
+vi.mock('@/helpers/api', () => ({ api: { get: mockGet, post: mockPost }, refreshAccessToken: mockRefresh }))
 vi.mock('@/helpers/notif.js', () => ({ notif: { notify: mockNotify, clear: vi.fn() } }))
 vi.mock('@/router', () => ({ default: { push: mockPush } }))
 
@@ -25,6 +26,7 @@ describe('useAuthStore — checkSession (contrôle de session au démarrage)', (
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    mockPost.mockResolvedValue({ status: 200 })
   })
 
   it('sans session - ne fait aucun appel', async () => {
@@ -114,5 +116,93 @@ describe('useAuthStore — checkSession (contrôle de session au démarrage)', (
     expect(await store.checkSession()).toBe(false)
     expect(mockGet).not.toHaveBeenCalled()
     expect(store.authenticated).toBe(false)
+  })
+  describe('session web : jeton d\'accès non persisté, restauré par le cookie httpOnly', () => {
+    const reloadedSession = (store) => {
+      store.authenticated = true
+      store.token = null
+      store.user = { userId: 7 }
+    }
+
+    it('restoreToken - session ouverte sans jeton, cookie valide - le jeton est redonné', async () => {
+      const store = useAuthStore()
+      reloadedSession(store)
+      mockRefresh.mockImplementationOnce(async () => {
+        store.token = jwt({ id: 7 })
+        return true
+      })
+
+      expect(await store.restoreToken()).toBe(true)
+      expect(store.authenticated).toBe(true)
+    })
+
+    it('restoreToken - jeton déjà en mémoire - aucun appel', async () => {
+      const store = useAuthStore()
+      openSession(store)
+
+      expect(await store.restoreToken()).toBe(true)
+      expect(mockRefresh).not.toHaveBeenCalled()
+    })
+
+    it('restoreToken - pas de session - retourne false sans appel', async () => {
+      expect(await useAuthStore().restoreToken()).toBe(false)
+      expect(mockRefresh).not.toHaveBeenCalled()
+    })
+
+    it('restoreToken - cookie refusé - ferme la session et prévient', async () => {
+      const store = useAuthStore()
+      reloadedSession(store)
+      mockRefresh.mockResolvedValueOnce(false)
+
+      expect(await store.restoreToken()).toBe(false)
+      expect(store.authenticated).toBe(false)
+      expect(mockNotify).toHaveBeenCalledWith(expect.stringContaining('expiré'), 'info')
+    })
+
+    it('restoreToken - API injoignable - la session est conservée', async () => {
+      const store = useAuthStore()
+      reloadedSession(store)
+      mockRefresh.mockResolvedValueOnce(null)
+
+      expect(await store.restoreToken()).toBe(false)
+      expect(store.authenticated).toBe(true)
+    })
+
+    it('checkSession - après rechargement - restaure le jeton puis recharge le profil', async () => {
+      const store = useAuthStore()
+      reloadedSession(store)
+      mockRefresh.mockImplementationOnce(async () => {
+        store.token = jwt({ id: 7 })
+        return true
+      })
+      mockGet.mockResolvedValueOnce({ status: 200, data: { userId: 7, name: 'Fred' } })
+
+      expect(await store.checkSession()).toBe(true)
+      expect(mockGet).toHaveBeenCalledWith('users/7')
+    })
+
+    it('checkSession - API injoignable au démarrage - session conservée, aucun appel profil', async () => {
+      const store = useAuthStore()
+      reloadedSession(store)
+      mockRefresh.mockResolvedValueOnce(null)
+
+      expect(await store.checkSession()).toBe(true)
+      expect(mockGet).not.toHaveBeenCalled()
+    })
+
+    it('logout - session ouverte - demande à l\'API de révoquer et d\'effacer le cookie', () => {
+      const store = useAuthStore()
+      openSession(store)
+
+      store.logout(false, null)
+
+      expect(mockPost).toHaveBeenCalledWith('users/logout', {})
+    })
+
+    it('logout - aucune session ouverte - n\'appelle pas l\'API', () => {
+      useAuthStore().logout(false, null)
+
+      expect(mockPost).not.toHaveBeenCalled()
+    })
   })
 })

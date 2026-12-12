@@ -48,13 +48,54 @@ vi.mock('axios', () => ({
   },
 }))
 
-import { api } from '@/helpers/api'
+import { api, refreshAccessToken } from '@/helpers/api'
 
 describe('api.js — couche API front', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockUseAuthStore.mockReturnValue({ authenticated: false, token: null, user: {}, logout: mockLogout })
+  })
+
+  // ==================== Renouvellement du jeton (cookie httpOnly) ====================
+  describe('refreshAccessToken — web, refresh token dans le cookie httpOnly', () => {
+    it('refreshAccessToken - cookie valide - poste un corps vide, range le jeton en mémoire et retourne true', async () => {
+      const store = { authenticated: true, token: null, user: {}, logout: mockLogout }
+      mockUseAuthStore.mockReturnValue(store)
+      mockPost.mockResolvedValueOnce({ status: 200, data: { token: 'nouveau-jwt' } })
+
+      expect(await refreshAccessToken()).toBe(true)
+      expect(mockPost).toHaveBeenCalledWith('users/refresh-token', {}, { _retried: true })
+      expect(store.token).toBe('nouveau-jwt')
+      expect(store.refreshToken).toBeUndefined()
+    })
+
+    it('refreshAccessToken - session refusée (401) - retourne false et ne touche pas au jeton', async () => {
+      const store = { authenticated: true, token: null, user: {}, logout: mockLogout }
+      mockUseAuthStore.mockReturnValue(store)
+      mockPost.mockResolvedValueOnce({ status: 401, data: {} })
+
+      expect(await refreshAccessToken()).toBe(false)
+      expect(store.token).toBeNull()
+    })
+
+    it('refreshAccessToken - API injoignable - retourne null (session à conserver)', async () => {
+      mockUseAuthStore.mockReturnValue({ authenticated: true, token: null, user: {}, logout: mockLogout })
+      mockPost.mockRejectedValueOnce(new Error('Network Error'))
+
+      expect(await refreshAccessToken()).toBeNull()
+    })
+
+    it('refreshAccessToken - appels simultanés - un seul renouvellement partagé (le refresh token pivote)', async () => {
+      mockUseAuthStore.mockReturnValue({ authenticated: true, token: null, user: {}, logout: mockLogout })
+      mockPost.mockResolvedValueOnce({ status: 200, data: { token: 'jwt' } })
+
+      const [a, b] = await Promise.all([refreshAccessToken(), refreshAccessToken()])
+
+      expect(a).toBe(true)
+      expect(b).toBe(true)
+      expect(mockPost).toHaveBeenCalledTimes(1)
+    })
   })
 
   // ==================== Erreur réseau : message unique ====================

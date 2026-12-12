@@ -3,7 +3,7 @@
  * et repoussait l'unité hors du nœud, la règle `.mindmap-node__inline-input { width: 100% }` l'emportant).
  * Utilise la grandeur « v = 10 m/s » de fixtures/mindmap.js ; l'API est simulée.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test.js'
 import { DIAGRAM } from './fixtures/mindmap.js'
 
 const SESSION = { token: 'a', refreshToken: 'a', authenticated: true, user: { userId: 1, id: 1, roleId: 1, firstName: 'A', lastName: 'B', email: 'a@x.test' } }

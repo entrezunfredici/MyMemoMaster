@@ -278,10 +278,14 @@ router.post(
  * /users/refresh-token:
  *   post:
  *     summary: Renouveler l'access token via le refresh token
+ *     description: >
+ *       Le refresh token est lu dans le cookie httpOnly `mmm_refresh` (front web, en-tête `X-Auth-Mode: cookie`) ;
+ *       à défaut, dans le corps (application mobile). En mode cookie, le nouveau refresh token repart dans le
+ *       cookie et n'est pas renvoyé dans le corps.
  *     tags: [Users]
  *     security: []
  *     requestBody:
- *       required: true
+ *       required: false
  *       content:
  *         application/json:
  *           schema:
@@ -292,7 +296,7 @@ router.post(
  *                 example: "abc123..."
  *     responses:
  *       200:
- *         description: Nouveaux tokens générés.
+ *         description: Nouveaux tokens générés (`refreshToken` absent du corps en mode cookie).
  *         content:
  *           application/json:
  *             schema:
@@ -303,7 +307,7 @@ router.post(
  *                 refreshToken:
  *                   type: string
  *       401:
- *         description: Token de rafraîchissement invalide ou expiré.
+ *         description: Token de rafraîchissement absent, invalide ou expiré.
  *       500:
  *         description: Erreur serveur.
  */
@@ -314,10 +318,11 @@ router.post('/refresh-token', authLimiter, userValidators.refreshToken, validate
  * /users/logout:
  *   post:
  *     summary: Déconnecter l'utilisateur et révoquer le refresh token
+ *     description: Révoque la session du cookie `mmm_refresh` ou du `refreshToken` du corps, et efface le cookie. Idempotent.
  *     tags: [Users]
  *     security: []
  *     requestBody:
- *       required: true
+ *       required: false
  *       content:
  *         application/json:
  *           schema:

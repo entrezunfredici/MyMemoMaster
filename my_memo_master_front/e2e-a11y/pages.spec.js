@@ -14,7 +14,7 @@
  * Un écart connu et justifié se déclare dans KNOWN_VIOLATIONS (règle + route + raison) :
  * il ne bloque pas la CI, mais toute NOUVELLE violation la bloque.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test.js'
 import AxeBuilder from '@axe-core/playwright'
 
 const PAGES = [

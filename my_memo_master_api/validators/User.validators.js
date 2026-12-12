@@ -77,8 +77,10 @@ exports.update = [
   body('email').optional().isEmail().withMessage('Email invalide').normalizeEmail()
 ]
 
+// Le refresh token peut venir du cookie httpOnly (front web) : le corps est optionnel,
+// le contrôleur répond 401 si ni l'un ni l'autre n'est fourni.
 exports.refreshToken = [
-  body('refreshToken').notEmpty().withMessage('Token de rafraîchissement requis')
+  body('refreshToken').optional().notEmpty().withMessage('Token de rafraîchissement requis')
 ]
 
 exports.resendVerification = [emailRules]

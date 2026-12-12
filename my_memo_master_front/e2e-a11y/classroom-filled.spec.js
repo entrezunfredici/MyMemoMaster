@@ -8,7 +8,7 @@
  * Toutes les règles WCAG 2.1 A/AA d'axe-core sont contrôlées, contraste inclus. Les vues d'administration
  * (Plateforme, Établissement) sont auditées avec un établissement, ses statistiques et son contenu.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test.js'
 import AxeBuilder from '@axe-core/playwright'
 
 test.skip(!!process.env.A11Y_BASE_URL, 'API simulée : audit réservé à la version buildée locale')

@@ -14676,3 +14676,23 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 - Modifié : `my_memo_master_front/android/app/build.gradle` (`versionCode` 2 → 3, `versionName` 1.1 → 1.2). Front reconstruit en mode `mobile` (`npm run build:mobile:prod`, sync Capacitor) avec l'état actuel de `main`.
 - Produits (ignorés par git) : `android/app/build/outputs/bundle/release/app-release.aab` (signé, `jarsigner -verify` : jar verified, 17,6 Mo) et `apk/debug/app-debug.apk` (18,9 Mo).
 - Non fait : envoi sur Google Play (manuel) ; test sur appareil/émulateur ; vérification de `access-control-allow-origin: https://localhost` sur l'API de prod (voir `docs/MOBILE_ANDROID.md`).
+
+## 2026-12-12 — [IMP] Authentification web : refresh token en cookie httpOnly
+
+- API : créé `helpers/authCookie.js` (+ `test/helpers/authCookie.test.js`) ; modifiés `controllers/User.controller.js` (login, 2FA, refresh-token, logout), `controllers/OAuth.controller.js`, `validators/User.validators.js` (refreshToken optionnel), `app.js` (CORS `credentials`, en-tête `X-Auth-Mode`), `routes/User.routes.js` (Swagger), `.env.example` (`AUTH_COOKIE_*`). Tests `User.controller.test.js` mis à jour (136 tests verts sur les trois suites concernées, lint vert).
+- Front : créé `helpers/authMode.js` ; modifiés `helpers/api.js` (`refreshAccessToken` à promesse partagée, `withCredentials`), `stores/auth.js` (persistance réduite sur le web, `restoreToken`, logout), `router/index.js` (garde asynchrone). 1 432 tests verts avant ajout des tests de `api.js`/`authMode`, lint vert.
+- Utilisable : le web n'écrit plus de jeton dans le `localStorage` ; l'application Android et les anciens clients fonctionnent comme avant (pas d'en-tête = corps).
+- Hypothèses : front et API sur le même site ; déploiement API avant (ou avec) le front. Non fait : essai dans un navigateur réel contre la stack Docker, e2e Playwright, stockage sécurisé Android, réduction de `AUTH_JWT_EXPIRES_IN`.
+
+## 2026-12-12 — [IMP] Authentification web par cookie : tests Playwright et correctif (NON DÉPLOYÉ)
+
+- **Rien n'est modifié en production** : ni `helm/`, ni `k8s/`, ni les variables d'environnement déployées. Ces changements restent en local jusqu'aux tests de l'utilisateur.
+- Bug trouvé par Playwright : un 401 de `/refresh-token` repassait par l'intercepteur de réponse, qui attendait la promesse partagée dont il faisait partie (blocage de la page sur /profile quand le cookie est refusé). Corrigé dans `helpers/api.js` (`_retried: true` sur la requête de renouvellement). Les tests unitaires ne le voyaient pas (intercepteurs mockés).
+- Créés : `e2e-a11y/session-cookie.spec.js` (API simulée, 7 tests : connexion sans jeton en localStorage, rechargement avec cookie valide / refusé / API injoignable, purge de l'ancienne session, déconnexion, jeton invisible du JS) ; `e2e-a11y/helpers/test.js` (fixture qui simule `users/refresh-token` : les 11 audits qui injectent une session sans jeton en ont besoin, sinon la session est fermée) ; `e2e/session-cookie.spec.js` (VRAIE API, 5 tests : attributs du cookie, pivot du refresh token, cookie supprimé, révocation à la déconnexion, compatibilité mobile sans en-tête).
+- Modifiés : les 11 specs `e2e-a11y/*.spec.js` (import du `test` partagé). Résultat : `npx playwright test` = 100 passés, 5 ignorés (comme avant) ; Vitest `api.test.js` + `stores` verts.
+- **Non exécuté** : `e2e/session-cookie.spec.js` (Docker arrêté sur le poste, et la stack doit être reconstruite avec l'API modifiée : `docker compose --profile dev up -d --build`, puis `SEED_E2E_USERS=true RATE_LIMIT_DISABLED=true`).
+- **À faire au déploiement (rien de fait)** :
+  1. Déployer l'API avant ou avec le front ; vérifier `CORS_ORIGIN` (les en-têtes `credentials` et `X-Auth-Mode` sont gérés par le code).
+  2. Réduire `AUTH_JWT_EXPIRES_IN` de `1d` à `15m` dans `helm/values.yaml`, `k8s/preprod/configmap.yml` et `k8s/prod/configmap.yml` (le renouvellement par cookie est transparent). Valeur actuelle laissée intacte volontairement.
+  3. Prévenir que les sessions web ouvertes seront fermées une fois (reconnexion).
+  4. Tester dans un vrai navigateur sur la préprod : connexion, rechargement, déconnexion, connexion OAuth, double authentification.
