@@ -14670,3 +14670,9 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 - Musique validée par l utilisateur (11/12/2026) : morceau Strudel reproduit par make-ambient-dub.py.
 - Vidéo 4 : montage SÉQUENTIEL plein écran par ffmpeg (au lieu d'une grille 2x2, texte trop petit) : prise rejouée le 11/12/2026 (16 h), admin 0-48 s, gérante 0-63 s, enseignant 0-52 s, étudiante 0-33 s, gérante (modération) 165-197 s des fichiers de la prise ; temps morts coupés ; étiquette du rôle 6 s en début de plan, fondus 0,4 s, musique ambient-dub : demos/recordings/final/video-4.mp4 (228 s). 2FA désactivée le temps de la prise puis .env restauré.
 - Vidéo 2 (séquence 2.4) : 1re carte via le bouton « Je ne sais pas », puis mélange cyclique de réponses justes / partielles / fausses (demos/lib/cards.js : answerSession accepte un plan right|partial|wrong|unknown ; vidéo 3 inchangée). Prise 194 s, remixée avec la musique.
+
+## 2026-12-12 — [IMP] Application Android : version 1.2 (versionCode 3)
+
+- Modifié : `my_memo_master_front/android/app/build.gradle` (`versionCode` 2 → 3, `versionName` 1.1 → 1.2). Front reconstruit en mode `mobile` (`npm run build:mobile:prod`, sync Capacitor) avec l'état actuel de `main`.
+- Produits (ignorés par git) : `android/app/build/outputs/bundle/release/app-release.aab` (signé, `jarsigner -verify` : jar verified, 17,6 Mo) et `apk/debug/app-debug.apk` (18,9 Mo).
+- Non fait : envoi sur Google Play (manuel) ; test sur appareil/émulateur ; vérification de `access-control-allow-origin: https://localhost` sur l'API de prod (voir `docs/MOBILE_ANDROID.md`).
