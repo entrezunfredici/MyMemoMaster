@@ -29,7 +29,8 @@ data:
   API_PORT: "3000"
   METRICS_PORT: "9090"
   API_BYPASS_AUTH: "false"
-  AUTH_JWT_EXPIRES_IN: "1d"
+  # Access token court : la session web est renouvelée par le cookie httpOnly de refresh
+  AUTH_JWT_EXPIRES_IN: "15m"
 
   # ── Base de données ──────────────────────────────────────────────────────────
   PG_DB: "mymemomasterdb"
