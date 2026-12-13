@@ -35,20 +35,22 @@ class WhiteboardObjectService {
    *
    * @param {number} boardId
    * @param {number} userId
-   * @param {{zoneId?: string}} [filters]
-   * @returns {Promise<Object[]>} objets triés par zIndex puis par création (parents avant enfants à zIndex égal)
+   * @param {{zoneId?: string, limit?: number, offset?: number}} [filters] - sans `limit`, tous les objets sont renvoyés
+   * @returns {Promise<{objects: Object[], total: number}>} objets triés par zIndex, création puis id (ordre stable,
+   *   donc pagination fiable) ; `total` = nombre d'objets lisibles avant pagination
    * @throws {WhiteboardError} 404 si le tableau est inaccessible
    */
-  async findAll(boardId, userId, { zoneId } = {}) {
+  async findAll(boardId, userId, { zoneId, limit, offset = 0 } = {}) {
     const context = await policy.buildContext(boardId, userId)
     const readable = [...context.zonesById.keys()].filter((id) => context.can(id, 'read'))
     const zoneIds = zoneId ? readable.filter((id) => id === zoneId) : readable
-    if (zoneIds.length === 0) return []
-    const objects = await WhiteboardObject.findAll({
+    if (zoneIds.length === 0) return { objects: [], total: 0 }
+    const { rows, count } = await WhiteboardObject.findAndCountAll({
       where: { whiteboardId: context.board.id, zoneId: { [Op.in]: zoneIds } },
-      order: [['zIndex', 'ASC'], ['createdAt', 'ASC']]
+      order: [['zIndex', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+      ...(limit ? { limit, offset } : {})
     })
-    return objects.map(toDto)
+    return { objects: rows.map(toDto), total: count }
   }
 
   /**

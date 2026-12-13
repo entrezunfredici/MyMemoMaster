@@ -2,6 +2,7 @@ const express = require('express')
 const whiteboard = require('../controllers/Whiteboard.controller')
 const whiteboardZone = require('../controllers/WhiteboardZone.controller')
 const whiteboardObject = require('../controllers/WhiteboardObject.controller')
+const whiteboardPermission = require('../controllers/WhiteboardPermission.controller')
 const authMiddleware = require('../middlewares/Auth.middleware')
 const validate = require('../middlewares/validate.middleware')
 const v = require('../validators/Whiteboard.validators')
@@ -247,6 +248,79 @@ router.delete('/:id/zones/:zoneId', authMiddleware, v.zoneParams, validate, whit
 
 /**
  * @swagger
+ * /whiteboards/{id}/zones/{zoneId}/permissions:
+ *   get:
+ *     summary: Lister les droits accordés sur une zone (propriétaire)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *       - { in: path, name: zoneId, required: true, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200: { description: Droits récupérés avec succès. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Tableau ou zone introuvable. }
+ */
+router.get('/:id/zones/:zoneId/permissions', authMiddleware, v.zoneParams, validate, whiteboardPermission.findAll)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/zones/{zoneId}/permissions:
+ *   put:
+ *     summary: Accorder ou remplacer les droits d'un utilisateur ou d'une classe sur une zone (propriétaire)
+ *     description: Une règle par (zone, sujet). Les zones filles héritent de la règle tant qu'elles n'ont pas la leur. L'action read est obligatoire.
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *       - { in: path, name: zoneId, required: true, schema: { type: string, format: uuid } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [subjectType, subjectId, actions]
+ *             properties:
+ *               subjectType: { type: string, enum: [user, classGroup] }
+ *               subjectId: { type: integer }
+ *               actions:
+ *                 type: array
+ *                 items: { type: string, enum: [read, create, edit_content, transform, delete] }
+ *     responses:
+ *       200: { description: Règle existante remplacée. }
+ *       201: { description: Règle créée. }
+ *       400: { description: Actions ou sujet invalides. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Tableau, zone ou sujet introuvable. }
+ *       409: { description: Tableau archivé. }
+ */
+router.put('/:id/zones/:zoneId/permissions', authMiddleware, v.zoneParams, v.permissionGrant, validate, whiteboardPermission.grant)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/zones/{zoneId}/permissions/{permissionId}:
+ *   delete:
+ *     summary: Retirer un droit accordé sur une zone (propriétaire)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *       - { in: path, name: zoneId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: permissionId, required: true, schema: { type: integer } }
+ *     responses:
+ *       200: { description: Droit retiré avec succès. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Droit introuvable. }
+ *       409: { description: Tableau archivé. }
+ */
+router.delete(
+  '/:id/zones/:zoneId/permissions/:permissionId',
+  authMiddleware,
+  v.permissionParams,
+  validate,
+  whiteboardPermission.revoke
+)
+
+/**
+ * @swagger
  * /whiteboards/{id}/objects:
  *   get:
  *     summary: Lister les objets des zones lisibles (traits, textes, cartes mentales…)
@@ -254,8 +328,10 @@ router.delete('/:id/zones/:zoneId', authMiddleware, v.zoneParams, validate, whit
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *       - { in: query, name: zoneId, schema: { type: string, format: uuid } }
+ *       - { in: query, name: limit, description: Pagination facultative (1 à 5000) ; sans limit, tout est renvoyé., schema: { type: integer } }
+ *       - { in: query, name: offset, schema: { type: integer } }
  *     responses:
- *       200: { description: Objets récupérés avec succès. }
+ *       200: { description: Objets récupérés avec succès (pagination { limit, offset, total } si limit est fourni). }
  *       404: { description: Tableau introuvable. }
  */
 router.get('/:id/objects', authMiddleware, v.boardId, v.objectList, validate, whiteboardObject.findAll)

@@ -14721,3 +14721,30 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 - **Vérifié** : 70 tests Whiteboard verts ; `npm run lint` propre ; migration jouée en montée et descente sur SQLite jetable (colonnes identiques aux modèles) ; `seeder.js` va au bout sur SQLite jetable. suite complète de l'API : 165 suites, 3 592 tests verts. **Non vérifié** : migration sur PostgreSQL (seul SQLite a servi).
 - **Hypothèses** : l'utilisateur du front génère les UUID d'objets ; un seul niveau d'imbrication d'objets (seuls les traits sont enfants) ; les zones ne sont gérées que par le propriétaire du tableau.
 - **Dette / à venir** : (1) aucune route d'octroi de droits (table, résolution et héritage prêts et testés) → WB 0.3 ; (2) pas de temps réel : Socket.IO, ingress (`proxy-read-timeout: 60`), `replicas.api` ≥ 2 sans adaptateur → WB 1.0 ; (3) `GET /objects` non paginé, liste de tableaux plafonnée à 200 ; (4) tableaux absents de l'export de données personnelles ; (5) images, médias et vidéos : aucun upload rattaché aux objets ; (6) aucun test de charge ni de concurrence réelle (le conflit de version est testé séquentiellement) ; (7) Jest affiche « worker failed to exit gracefully » en fin de run (suite complète et tests Whiteboard seuls) : origine non isolée, à investiguer avec `--detectOpenHandles` (probablement le démarrage de `app.js`, commun aux tests fonctionnels).
+
+---
+
+## 2026-12-13 — [ADD] Whiteboard WB 0.3 : octroi des droits par zone (back)
+
+**Créés** (`my_memo_master_api/`) : `services/WhiteboardPermission.service.js`, `controllers/WhiteboardPermission.controller.js`.
+**Modifiés** : `routes/Whiteboard.routes.js` (3 routes + Swagger), `validators/Whiteboard.validators.js` (`permissionParams`, `permissionGrant`), `test/bdd/whiteboard.test.js` (+7 tests, 59 au total dans ce fichier).
+
+**Utilisable** : `GET|PUT /api/v1/whiteboards/:id/zones/:zoneId/permissions`, `DELETE …/permissions/:permissionId`. Le propriétaire partage une zone avec un utilisateur ou une classe qu'il a créée ; les zones filles héritent.
+
+**Vérifié** : `whiteboard.test.js` 59/59, eslint propre sur les fichiers touchés. La suite complète n'a pas été relancée après ce lot.
+
+**Hypothèses** : voir DECISIONS (propriétaire seul, `read` obligatoire, classes du propriétaire uniquement).
+
+**Dette** : partage par e-mail ou lien ; pas de liste « tableaux partagés avec ma classe » côté élève hors `GET /whiteboards` existant ; temps réel (WB 1.0).
+
+---
+
+## 2026-12-13 — [ADD] Whiteboard : export RGPD, pagination des objets, droits réservés à l'enseignant (back)
+
+**Modifiés** (`my_memo_master_api/`) : `services/UserDataExport.service.js` (+ `_findWhiteboards`), `services/WhiteboardObject.service.js` (`findAll` renvoie `{objects, total}`), `controllers/WhiteboardObject.controller.js`, `validators/Whiteboard.validators.js`, `routes/Whiteboard.routes.js`, `services/WhiteboardPolicy.service.js` (`manage_permissions` retirée), tests `UserDataExport.service.test.js` (+1) et `whiteboard.test.js` (61 au total).
+
+**Utilisable** : export des tableaux dans `activity.whiteboards` ; `GET /whiteboards/:id/objects?limit=&offset=` (réponse inchangée sans `limit`).
+
+**Vérifié** : lint complet propre ; suite complète 165 suites, 3602 tests verts. **Non vérifié** : migration sur PostgreSQL (pas de Docker ni de PostgreSQL sur ce poste).
+
+**Dette restante côté API** : temps réel (WB 1.0), médias attachés aux objets, historique, test de charge/concurrence, migration sur PostgreSQL à jouer en préprod.

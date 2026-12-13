@@ -6031,3 +6031,34 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : (1) Tables `Whiteboard` (id entier), `WhiteboardZone`, `WhiteboardObject` (identifiants **UUID générés par le client**), `WhiteboardZonePermission`. Tout tableau naît avec une **zone par défaut** illimitée (géométrie nulle, non supprimable, non déplaçable) ; tout objet appartient à une zone et **y reste** (déplacement de zone impossible ; le copier-coller est une création dans la zone cible, qui vérifie le droit `create` de cette zone). (2) Zones imbriquées via `parentZoneId`, profondeur plafonnée à 5, cycles refusés. Objet contenant : `parentObjectId` (même zone, `ON DELETE CASCADE`), seuls les traits peuvent être enfants. (3) Les types d'objets vivent dans un **registre** serveur (`helpers/whiteboard/objectTypes.js` : stroke, shape, text, sticky, mindmap) ; ajouter un type n'exige aucune migration (payload et style JSON validés, clés de style en liste blanche, coordonnées et tailles bornées, payload ≤ 256 Ko, trait ≤ 5 000 points). (4) Droits : actions `read, create, edit_content, transform, delete, manage_permissions` ; propriétaire = tout ; sinon la **règle de la zone la plus proche en remontant les zones parentes** décide (autorisation seule, refus par défaut, `read` requis pour toute action) ; règles attribuables à un utilisateur ou un groupe classe. Centralisé dans `WhiteboardPolicy.service.js`, jamais dans un controller. Un tableau inaccessible répond **404** (pas 403) pour ne pas révéler son existence. (5) Écriture par **opérations** (`object.create|update|transform|delete`) en lot (≤ 200), chacune avec son issue (`applied` / `rejected` + code machine) ; `update` et `transform` exigent `baseVersion` et s'appliquent par `UPDATE … WHERE version = ?` (pas d'écrasement silencieux, 409 + objet courant) ; l'auteur vient de `req.user`. (6) **Idempotence** : pas de table de journal en WB 0.1 ; une création rejouée (même `objectId`, même auteur, même tableau) réussit avec `duplicate: true`, une suppression rejouée aussi ; un `update` rejoué échoue en conflit de version. (7) Suppression de compte : `ownerId` en `SET NULL` (même pattern que `MindMap`). Suppression d'objet = définitive (pas de `deletedAt`). (8) Corps JSON de `/api/v1/whiteboards` plafonné à 1 Mo (le plafond global de 10 Ko est trop bas pour un lot de traits). Aucune dépendance ajoutée.
 **Alternative écartée** : un calque de dessin = un seul objet (un conflit bloque tout le monde, la gomme réécrit le tout, pas de droits par trait) ; table `WhiteboardOperation` dès WB 0.1 (table à purger, inutile pour un usage solo ; reportée à WB 1.0 avec le journal) ; ACL par objet et calques (surdimensionné avant d'avoir vu des enseignants s'en servir) ; clé étrangère polymorphe pour les destinataires de droits (l'existence du sujet est donc contrôlée par le service à l'octroi) ; suppression logique des objets (cascade et nettoyage plus simples ; l'historique viendra avec le journal WB 1.0) ; refus 403 sur tableau inaccessible (révèle son existence).
 **Conséquences** : le modèle supporte WB 0.3 (partage) sans migration de structure : il manquera seulement les routes d'octroi des droits (la table et la résolution existent et sont testées, mais rien n'expose encore l'octroi). Le tableau n'est modifiable que par son propriétaire côté zones ; côté objets, par les droits de zone. WB 1.0 (temps réel) devra ajouter Socket.IO, un adaptateur Redis ou l'affinité de session pour `replicas.api` ≥ 2, et lever `proxy-read-timeout: 60` de l'ingress pour les WebSockets — **rien de cela n'est fait**. La liste des tableaux est plafonnée à 200 et `GET /objects` n'est pas paginé (à traiter avec le rendu par zone visible). Les tableaux ne sont pas inclus dans l'export de données personnelles (`UserDataExport.service.js`) : à décider.
+
+---
+
+## [2026-12-13] Whiteboard (WB 0.3) : octroi des droits par zone, réservé au propriétaire
+
+**Contexte** : la table `WhiteboardZonePermission` et la résolution des droits (héritage par zone parente) existaient depuis WB 0.1, sans route pour accorder un droit.
+
+**Décision** :
+- `GET /whiteboards/:id/zones/:zoneId/permissions`, `PUT` (octroi ou remplacement, une règle par zone et sujet, 201 à la création, 200 au remplacement), `DELETE …/permissions/:permissionId`.
+- Réservé au propriétaire du tableau. La gestion des droits est réservée à l'enseignant propriétaire, décision de l'utilisateur : `manage_permissions` est retirée de la liste des actions (une ancienne valeur en base est ignorée).
+- `read` est obligatoire dans toute règle (la politique l'exige déjà : sans cela la règle serait inerte).
+- Sujet `user` : l'utilisateur doit exister, le propriétaire est refusé (il a déjà tout). Sujet `classGroup` : le groupe doit avoir été créé par le propriétaire du tableau, sinon 404.
+- Tableau archivé : 409 pour octroyer ou retirer.
+
+**Alternative écartée** : laisser des titulaires de droits déléguer (escalade à borner) ; l'utilisateur a tranché que seul l'enseignant gère les droits.
+
+**Conséquences** : l'existence d'un utilisateur est révélée par un 404 à l'octroi (un id numérique, accessible au seul propriétaire d'un tableau). Pas de partage par e-mail ni par lien (plus tard).
+
+---
+
+## [2026-12-13] Whiteboard : export des données personnelles et pagination des objets
+
+**Contexte** : les tableaux devaient figurer dans l'export RGPD (`UserDataExport.service.js`) ; `GET /whiteboards/:id/objects` renvoyait tout sans borne.
+
+**Décision** :
+- Export : `activity.whiteboards` (pour information, non réimporté, comme les tests ou la gamification). Tableaux dont l'utilisateur est propriétaire, avec zones et objets. Sont exclus : les droits accordés (identifiants d'autres personnes), `createdBy`, les versions.
+- Pagination facultative : `limit` (1 à 5000) et `offset`. Sans `limit`, comportement inchangé (tableau complet, pas de clé `pagination`). Avec `limit`, la réponse ajoute `pagination: { limit, offset, total }`. L'ordre est rendu stable par un tri final sur `id`.
+
+**Alternative écartée** : pagination par curseur (plus robuste si des objets sont créés pendant le parcours, mais plus lourde). L'offset suffit tant que le chargement initial se fait sans `limit`.
+
+**Conséquences** : un client qui pagine pendant que d'autres dessinent peut voir un doublon ou un trou ; le temps réel (WB 1.0) le corrigera par les événements.

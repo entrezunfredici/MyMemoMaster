@@ -723,3 +723,108 @@ describe('droits par zone', () => {
     expect(list.body.data[0].isOwner).toBe(false)
   })
 })
+
+describe('droits par zone - octroi par le propriétaire (WB 0.3)', () => {
+  const perms = (boardId, zoneId) => `/${boardId}/zones/${zoneId}/permissions`
+  const put = (path, body, token = teacherToken) => as(request(app).put(`${BASE}${path}`), token).send(body)
+
+  it('accorde des droits à une classe, qui peut alors lire et dessiner', async () => {
+    const board = await createBoard('Partage classe')
+    const zone = (await createZone(board.id)).body.data
+
+    const res = await put(perms(board.id, zone.id), { subjectType: 'classGroup', subjectId: classGroupId, actions: ['create', 'read'] })
+    expect(res.status).toBe(201)
+    expect(res.body.data.actions).toEqual(['read', 'create'])
+
+    expect((await get(`/${board.id}`, studentToken)).status).toBe(200)
+    const write = await send(board.id, [strokeOp(zone.id)], studentToken)
+    expect(write.body.data[0].status).toBe('applied')
+  })
+
+  it('remplace la règle existante (200) sans en créer une seconde', async () => {
+    const board = await createBoard()
+    const zone = (await createZone(board.id)).body.data
+    const body = { subjectType: 'user', subjectId: student.userId }
+    await put(perms(board.id, zone.id), { ...body, actions: ['read'] })
+    const res = await put(perms(board.id, zone.id), { ...body, actions: ['read', 'create'] })
+    expect(res.status).toBe(200)
+    const list = await get(perms(board.id, zone.id))
+    expect(list.body.data).toHaveLength(1)
+    expect(list.body.data[0].actions).toEqual(['read', 'create'])
+  })
+
+  it('refuse une liste sans « read », une action inconnue et un sujet inconnu', async () => {
+    const board = await createBoard()
+    const zone = (await createZone(board.id)).body.data
+    const base = { subjectType: 'user', subjectId: student.userId }
+    expect((await put(perms(board.id, zone.id), { ...base, actions: ['create'] })).status).toBe(400)
+    expect((await put(perms(board.id, zone.id), { ...base, actions: ['read', 'fly'] })).status).toBe(400)
+    expect((await put(perms(board.id, zone.id), { ...base, subjectId: 999999, actions: ['read'] })).status).toBe(404)
+    expect((await put(perms(board.id, zone.id), { ...base, subjectId: teacher.userId, actions: ['read'] })).status).toBe(400)
+    expect((await put(perms(board.id, zone.id), { subjectType: 'team', subjectId: 1, actions: ['read'] })).status).toBe(400)
+  })
+
+  it('refuse de partager avec la classe d\'un autre enseignant', async () => {
+    const board = await createBoard()
+    const zone = (await createZone(board.id)).body.data
+    const res = await put(perms(board.id, zone.id), { subjectType: 'classGroup', subjectId: classGroupId, actions: ['read'] }, strangerToken)
+    expect(res.status).toBe(404)
+  })
+
+  it('réserve la gestion des droits au propriétaire', async () => {
+    const board = await createBoard()
+    const zone = (await createZone(board.id)).body.data
+    await put(perms(board.id, zone.id), { subjectType: 'user', subjectId: student.userId, actions: ['read', 'create', 'edit_content', 'transform', 'delete'] })
+    const body = { subjectType: 'user', subjectId: stranger.userId, actions: ['read'] }
+    expect((await put(perms(board.id, zone.id), body, studentToken)).status).toBe(403)
+    expect((await get(perms(board.id, zone.id), studentToken)).status).toBe(403)
+    expect((await put(perms(board.id, zone.id), body, strangerToken)).status).toBe(404)
+  })
+
+  it('retire un droit : l\'élève perd l\'accès', async () => {
+    const board = await createBoard()
+    const zone = (await createZone(board.id)).body.data
+    const granted = await put(perms(board.id, zone.id), { subjectType: 'user', subjectId: student.userId, actions: ['read'] })
+    expect((await get(`/${board.id}`, studentToken)).status).toBe(200)
+
+    const res = await del(`${perms(board.id, zone.id)}/${granted.body.data.id}`)
+    expect(res.status).toBe(200)
+    expect((await get(`/${board.id}`, studentToken)).status).toBe(404)
+    expect((await del(`${perms(board.id, zone.id)}/${granted.body.data.id}`)).status).toBe(404)
+  })
+
+  it('404 pour une zone d\'un autre tableau et 409 sur un tableau archivé', async () => {
+    const board = await createBoard()
+    const other = await createBoard()
+    const zone = (await createZone(board.id)).body.data
+    const body = { subjectType: 'user', subjectId: student.userId, actions: ['read'] }
+    expect((await put(perms(other.id, zone.id), body)).status).toBe(404)
+    await post(`/${board.id}/archive`, {})
+    expect((await put(perms(board.id, zone.id), body)).status).toBe(409)
+  })
+})
+
+describe('objets - pagination facultative', () => {
+  it('pagine dans un ordre stable et indique le total', async () => {
+    const board = await createBoard('Pagination')
+    const zoneId = defaultZone(board).id
+    await send(board.id, [strokeOp(zoneId), strokeOp(zoneId), strokeOp(zoneId)])
+
+    const all = await get(`/${board.id}/objects`)
+    expect(all.body.data).toHaveLength(3)
+    expect(all.body.pagination).toBeUndefined()
+
+    const first = await get(`/${board.id}/objects?limit=2`)
+    const second = await get(`/${board.id}/objects?limit=2&offset=2`)
+    expect(first.body.pagination).toEqual({ limit: 2, offset: 0, total: 3 })
+    expect(second.body.data).toHaveLength(1)
+    expect([...first.body.data, ...second.body.data].map((o) => o.id)).toEqual(all.body.data.map((o) => o.id))
+  })
+
+  it('refuse une limite hors bornes', async () => {
+    const board = await createBoard()
+    expect((await get(`/${board.id}/objects?limit=0`)).status).toBe(400)
+    expect((await get(`/${board.id}/objects?limit=5001`)).status).toBe(400)
+    expect((await get(`/${board.id}/objects?offset=-1`)).status).toBe(400)
+  })
+})

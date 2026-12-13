@@ -18,7 +18,10 @@ const {
   ClassGroup,
   UserBadge,
   UserActivityDay,
-  UserGamificationSettings
+  UserGamificationSettings,
+  Whiteboard,
+  WhiteboardZone,
+  WhiteboardObject
 } = require('../models/index')
 const { EXPORT_FORMAT, EXPORT_VERSION, loadResponsesByQuestion } = require('../helpers/userDataExportFormat')
 
@@ -50,7 +53,8 @@ class UserDataExportService {
       badges,
       activityDays,
       gamificationSettings,
-      studyPreference
+      studyPreference,
+      whiteboards
     ] =
       await Promise.all([
         this._findLeitnerSystems(userId),
@@ -73,7 +77,8 @@ class UserDataExportService {
         }),
         UserActivityDay.findAll({ where: { userId }, attributes: ['date'], order: [['date', 'ASC']], raw: true }),
         UserGamificationSettings.findOne({ where: { userId }, attributes: { exclude: ['id', 'userId'] }, raw: true }),
-        StudyPreference.findOne({ where: { userId }, attributes: { exclude: ['id', 'userId'] }, raw: true })
+        StudyPreference.findOne({ where: { userId }, attributes: { exclude: ['id', 'userId'] }, raw: true }),
+        this._findWhiteboards(userId)
       ])
 
     return {
@@ -96,6 +101,8 @@ class UserDataExportService {
         activityDays: activityDays.map((row) => row.date),
         gamificationSettings: gamificationSettings || null,
         studyPreference: studyPreference || null,
+        // Tableaux blancs dont l'utilisateur est propriétaire : exportés pour information, non réimportés
+        whiteboards,
         classGroups: memberships.map((m) => ({ name: m.classGroup?.name ?? null, role: m.role }))
       }
     }
@@ -179,6 +186,36 @@ class UserDataExportService {
         mindMapJson: map.mindMapJson
       }
     })
+  }
+
+  /**
+   * Tableaux blancs dont l'utilisateur est propriétaire, avec leurs zones et leurs objets.
+   * CHOIX: les droits accordés (identifiants d'autres personnes) et les auteurs des objets ne sont pas exportés.
+   */
+  async _findWhiteboards(userId) {
+    const boards = await Whiteboard.findAll({ where: { ownerId: userId }, order: [['id', 'ASC']], raw: true })
+    if (boards.length === 0) return []
+    const where = { whiteboardId: boards.map((board) => board.id) }
+    const [zones, objects] = await Promise.all([
+      WhiteboardZone.findAll({ where, order: [['createdAt', 'ASC']], raw: true }),
+      WhiteboardObject.findAll({ where, order: [['createdAt', 'ASC']], raw: true })
+    ])
+    const pick = (row, keys) => Object.fromEntries(keys.map((key) => [key, row[key]]))
+    return boards.map((board) => ({
+      ...pick(board, ['title', 'description', 'settings', 'archivedAt', 'createdAt', 'updatedAt']),
+      zones: zones
+        .filter((zone) => zone.whiteboardId === board.id)
+        .map((zone) =>
+          pick(zone, ['id', 'parentZoneId', 'name', 'isDefault', 'x', 'y', 'width', 'height', 'zIndex', 'settings'])
+        ),
+      objects: objects
+        .filter((object) => object.whiteboardId === board.id)
+        .map((object) =>
+          pick(object, [
+            'id', 'zoneId', 'parentObjectId', 'type', 'x', 'y', 'width', 'height', 'rotation', 'zIndex', 'style', 'payload'
+          ])
+        )
+    }))
   }
 
   async _findTests(userId) {

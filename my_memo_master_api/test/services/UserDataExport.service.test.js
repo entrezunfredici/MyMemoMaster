@@ -19,6 +19,9 @@ jest.mock('../../models/index', () => ({
   UserBadge: { findAll: jest.fn() },
   UserActivityDay: { findAll: jest.fn() },
   UserGamificationSettings: { findOne: jest.fn() },
+  Whiteboard: { findAll: jest.fn().mockResolvedValue([]) },
+  WhiteboardZone: { findAll: jest.fn().mockResolvedValue([]) },
+  WhiteboardObject: { findAll: jest.fn().mockResolvedValue([]) },
   instance: { transaction: jest.fn() }
 }))
 jest.mock('../../helpers/logger', () => ({ info: jest.fn(), error: jest.fn(), warn: jest.fn() }))
@@ -47,6 +50,34 @@ describe('UserDataExportService', () => {
       expect(data).toMatchObject({ format: 'mymemomaster-export', version: 1, profile: { userId: 1 } })
       expect(data.profile.password).toBeUndefined()
       expect(models.User.findByPk.mock.calls[0][1].attributes).not.toContain('password')
+    })
+
+    it('exportUserData - tableaux blancs - exporte zones et objets sans droits ni auteurs', async () => {
+      models.User.findByPk.mockResolvedValue({ get: () => ({ userId: 1 }) })
+      models.LeitnerSystem.findAll.mockResolvedValue([])
+      models.Diagramme.findAll.mockResolvedValue([])
+      models.Test.findAll.mockResolvedValue([])
+      for (const m of ['TestResult', 'LeitnerReviewSession', 'RevisionSession', 'Reminder', 'ClassGroupUsers', 'UserBadge', 'UserActivityDay']) {
+        models[m].findAll.mockResolvedValue([])
+      }
+      models.Whiteboard.findAll.mockResolvedValueOnce([{ id: 7, ownerId: 1, title: 'Physique', settings: {}, archivedAt: null }])
+      models.WhiteboardZone.findAll.mockResolvedValueOnce([
+        { id: 'z1', whiteboardId: 7, name: 'Zone par défaut', isDefault: true, createdBy: 1 },
+        { id: 'z2', whiteboardId: 8, name: 'Autre tableau', isDefault: false }
+      ])
+      models.WhiteboardObject.findAll.mockResolvedValueOnce([
+        { id: 'o1', whiteboardId: 7, zoneId: 'z1', type: 'stroke', payload: { points: [0, 0] }, createdBy: 1, version: 3 }
+      ])
+
+      const { whiteboards } = (await service.exportUserData(1)).activity
+
+      expect(whiteboards).toHaveLength(1)
+      expect(whiteboards[0].title).toBe('Physique')
+      expect(whiteboards[0].zones.map((z) => z.id)).toEqual(['z1'])
+      expect(whiteboards[0].objects[0]).toMatchObject({ id: 'o1', type: 'stroke' })
+      expect(whiteboards[0].objects[0].createdBy).toBeUndefined()
+      expect(whiteboards[0].zones[0].createdBy).toBeUndefined()
+      expect(models.Whiteboard.findAll.mock.calls.at(-1)[0].where).toEqual({ ownerId: 1 })
     })
 
     it('exportUserData - question à plusieurs réponses - exporte toutes les réponses', async () => {

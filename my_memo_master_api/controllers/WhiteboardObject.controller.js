@@ -3,10 +3,18 @@ const respondError = require('../helpers/whiteboard/respondError')
 
 exports.findAll = async (req, res) => {
   try {
-    const data = await WhiteboardObjectService.findAll(Number(req.params.id), req.user.id, {
-      zoneId: req.query.zoneId
+    const limit = req.query.limit ? Number(req.query.limit) : undefined
+    const offset = req.query.offset ? Number(req.query.offset) : 0
+    const { objects, total } = await WhiteboardObjectService.findAll(Number(req.params.id), req.user.id, {
+      zoneId: req.query.zoneId,
+      limit,
+      offset
     })
-    res.status(200).json({ message: 'Objets récupérés avec succès.', data })
+    res.status(200).json({
+      message: 'Objets récupérés avec succès.',
+      data: objects,
+      ...(limit ? { pagination: { limit, offset, total } } : {})
+    })
   } catch (error) {
     respondError(res, error, 'Erreur lors de la récupération des objets.')
   }

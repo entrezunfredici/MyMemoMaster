@@ -7,8 +7,9 @@ const {
 } = require('../models/index')
 const WhiteboardError = require('../helpers/whiteboard/WhiteboardError')
 
-// Actions distinguées par le CDC §7.2 retenues pour WB 0.1 (comment, publish, export, present : plus tard)
-const ACTIONS = ['read', 'create', 'edit_content', 'transform', 'delete', 'manage_permissions']
+// Actions retenues (comment, publish, export, present : plus tard). La gestion des droits n'en est pas une :
+// elle est réservée à l'enseignant propriétaire (décision du 2026-12-13).
+const ACTIONS = ['read', 'create', 'edit_content', 'transform', 'delete']
 const SUBJECT_TYPES = ['user', 'classGroup']
 
 /**

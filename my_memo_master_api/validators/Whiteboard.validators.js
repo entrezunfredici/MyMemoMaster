@@ -57,7 +57,23 @@ exports.zoneUpdate = [
   body('baseVersion').optional().isInt({ min: 1 })
 ]
 
-exports.objectList = [query('zoneId').optional().isUUID().withMessage('zoneId invalide.')]
+exports.permissionParams = [
+  ...exports.zoneParams,
+  param('permissionId').isInt({ min: 1 }).withMessage('Identifiant de droit invalide.')
+]
+
+exports.permissionGrant = [
+  body('subjectType').isIn(['user', 'classGroup']).withMessage('subjectType doit être : user, classGroup.'),
+  body('subjectId').isInt({ min: 1 }).withMessage('subjectId doit être un entier positif.'),
+  body('actions').isArray({ min: 1, max: 10 }).withMessage('actions doit être une liste non vide.'),
+  body('actions.*').isString().withMessage('Chaque action doit être une chaîne.')
+]
+
+exports.objectList = [
+  query('zoneId').optional().isUUID().withMessage('zoneId invalide.'),
+  query('limit').optional().isInt({ min: 1, max: 5000 }).withMessage('limit doit être compris entre 1 et 5000.'),
+  query('offset').optional().isInt({ min: 0 }).withMessage('offset doit être un entier positif ou nul.')
+]
 
 exports.operations = [
   body('operations').isArray({ min: 1, max: 200 }).withMessage('Entre 1 et 200 opérations sont attendues.'),
