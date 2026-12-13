@@ -59,6 +59,7 @@ const adaptiveRevisionRoutes = require('./routes/AdaptiveRevision.routes')
 const mindMapViewSessionRoutes = require('./routes/MindMapViewSession.routes')
 const aiGenerationBatchRoutes = require('./routes/AiGenerationBatch.routes')
 const aiExerciseGenerationRoutes = require('./routes/AiExerciseGeneration.routes')
+const whiteboardRoutes = require('./routes/Whiteboard.routes')
 const { instance } = require('./models')
 const { startFifoCron } = require('./jobs/fifo.cron')
 const { startReminderWorker } = require('./jobs/reminder.worker')
@@ -145,6 +146,9 @@ app.use(
 app.use('/api/v1/diagrammes', bodyParser.json({ limit: '100mb' }))
 // Import de données personnelles : fichier d'export complet (voir UserDataImport.service.js)
 app.use('/api/v1/users/me/import', bodyParser.json({ limit: '10mb' }))
+// Whiteboard : un lot de 200 opérations (traits de plusieurs milliers de points) dépasse largement 10 Ko ;
+// 1 Mo borne le lot, chaque objet est en plus plafonné à 256 Ko par le serveur (helpers/whiteboard/objectTypes.js)
+app.use('/api/v1/whiteboards', bodyParser.json({ limit: '1mb' }))
 app.use(bodyParser.json({ limit: '10kb' }))
 
 // Sanitize HTML tags from all body string fields
@@ -220,6 +224,7 @@ contentReportRoutes(v1)
 badgeRoutes(v1)
 aiGenerationBatchRoutes(v1)
 aiExerciseGenerationRoutes(v1)
+whiteboardRoutes(v1)
 app.use('/api/v1', v1)
 
 // ... Autres middlewares

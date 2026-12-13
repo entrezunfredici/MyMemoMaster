@@ -1,0 +1,10 @@
+[
+  {
+    "id": 1,
+    "ownerId": 3,
+    "title": "Cours de mécanique — lois de Newton",
+    "description": "Tableau de démonstration : une zone de cours, une zone d'exercice et quelques objets.",
+    "subjectId": 2,
+    "settings": { "background": "grid", "grid": true }
+  }
+]

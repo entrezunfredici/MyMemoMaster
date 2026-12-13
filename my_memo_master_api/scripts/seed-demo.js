@@ -194,6 +194,9 @@ async function cleanup() {
       await db.Diagramme.destroy({ where: { idMindMap: inList(mapIds) } })
     }
 
+    // Whiteboards (zones, objets et règles partent en cascade)
+    await db.Whiteboard.destroy({ where: { ownerId: inList(userIds) } })
+
     // Suivi, gamification, réglages
     await db.Reminder.destroy({ where: { userId: inList(userIds) } })
     await db.StudyPreference.destroy({ where: { userId: inList(userIds) } })

@@ -65,6 +65,10 @@ models.AdaptiveRevisionRun = require('./AdaptiveRevisionRun.model')(instance)
 models.AdaptiveRevisionStep = require('./AdaptiveRevisionStep.model')(instance)
 models.LeitnerAttempt = require('./LeitnerAttempt.model')(instance)
 models.PlanConfirmation = require('./PlanConfirmation.model')(instance)
+models.Whiteboard = require('./Whiteboard.model')(instance)
+models.WhiteboardZone = require('./WhiteboardZone.model')(instance)
+models.WhiteboardObject = require('./WhiteboardObject.model')(instance)
+models.WhiteboardZonePermission = require('./WhiteboardZonePermission.model')(instance)
 
 Object.keys(models).forEach((modelName) => {
   if (models[modelName].associate) {

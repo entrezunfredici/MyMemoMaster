@@ -1,0 +1,30 @@
+[
+  {
+    "id": "0b6e5d3c-1a2f-4c7e-9a10-000000000001",
+    "whiteboardId": 1,
+    "parentZoneId": null,
+    "name": "Zone principale",
+    "isDefault": true,
+    "x": null,
+    "y": null,
+    "width": null,
+    "height": null,
+    "zIndex": 0,
+    "settings": {},
+    "createdBy": 3
+  },
+  {
+    "id": "0b6e5d3c-1a2f-4c7e-9a10-000000000002",
+    "whiteboardId": 1,
+    "parentZoneId": null,
+    "name": "Exercice 1",
+    "isDefault": false,
+    "x": 600,
+    "y": 0,
+    "width": 640,
+    "height": 480,
+    "zIndex": 1,
+    "settings": {},
+    "createdBy": 3
+  }
+]

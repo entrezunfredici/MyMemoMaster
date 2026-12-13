@@ -1,0 +1,316 @@
+const express = require('express')
+const whiteboard = require('../controllers/Whiteboard.controller')
+const whiteboardZone = require('../controllers/WhiteboardZone.controller')
+const whiteboardObject = require('../controllers/WhiteboardObject.controller')
+const authMiddleware = require('../middlewares/Auth.middleware')
+const validate = require('../middlewares/validate.middleware')
+const v = require('../validators/Whiteboard.validators')
+
+const router = express.Router()
+
+/**
+ * @swagger
+ * /whiteboards:
+ *   get:
+ *     summary: Lister les tableaux accessibles (propres et partagés)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: query, name: search, schema: { type: string }, description: Filtre sur le titre }
+ *       - { in: query, name: subjectId, schema: { type: integer } }
+ *       - { in: query, name: archived, schema: { type: boolean }, description: true pour la corbeille d'archives }
+ *     responses:
+ *       200: { description: Liste récupérée avec succès. }
+ *       401: { description: Non authentifié. }
+ *       500: { description: Erreur serveur. }
+ */
+router.get('/', authMiddleware, v.list, validate, whiteboard.findAll)
+
+/**
+ * @swagger
+ * /whiteboards:
+ *   post:
+ *     summary: Créer un tableau (sa zone par défaut est créée avec lui)
+ *     tags: [Whiteboard]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [title]
+ *             properties:
+ *               title: { type: string, maxLength: 150 }
+ *               description: { type: string }
+ *               subjectId: { type: integer }
+ *               settings: { type: object, description: "background (white|dark|grid|dots), grid, snapToGrid" }
+ *     responses:
+ *       201: { description: Tableau créé avec succès. }
+ *       400: { description: Données invalides. }
+ *       401: { description: Non authentifié. }
+ */
+router.post('/', authMiddleware, v.create, validate, whiteboard.create)
+
+/**
+ * @swagger
+ * /whiteboards/{id}:
+ *   get:
+ *     summary: Récupérer un tableau et ses zones lisibles
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200: { description: Tableau récupéré avec succès. }
+ *       404: { description: Tableau introuvable ou inaccessible. }
+ */
+router.get('/:id', authMiddleware, v.boardId, validate, whiteboard.findOne)
+
+/**
+ * @swagger
+ * /whiteboards/{id}:
+ *   patch:
+ *     summary: Modifier les métadonnées d'un tableau (propriétaire)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               title: { type: string }
+ *               description: { type: string, nullable: true }
+ *               subjectId: { type: integer, nullable: true }
+ *               settings: { type: object }
+ *     responses:
+ *       200: { description: Tableau mis à jour avec succès. }
+ *       400: { description: Données invalides. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Tableau introuvable. }
+ */
+router.patch('/:id', authMiddleware, v.boardId, v.update, validate, whiteboard.update)
+
+/**
+ * @swagger
+ * /whiteboards/{id}:
+ *   delete:
+ *     summary: Supprimer définitivement un tableau déjà archivé (propriétaire)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200: { description: Tableau supprimé avec succès. }
+ *       400: { description: Le tableau n'est pas archivé. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Tableau introuvable. }
+ */
+router.delete('/:id', authMiddleware, v.boardId, validate, whiteboard.delete)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/archive:
+ *   post:
+ *     summary: Archiver un tableau (réversible, propriétaire)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200: { description: Tableau archivé avec succès. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Tableau introuvable. }
+ */
+router.post('/:id/archive', authMiddleware, v.boardId, validate, whiteboard.archive)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/restore:
+ *   post:
+ *     summary: Restaurer un tableau archivé (propriétaire)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200: { description: Tableau restauré avec succès. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Tableau introuvable. }
+ */
+router.post('/:id/restore', authMiddleware, v.boardId, validate, whiteboard.restore)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/duplicate:
+ *   post:
+ *     summary: Dupliquer un tableau (zones et objets copiés, partages non copiés)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       201: { description: Tableau dupliqué avec succès. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Tableau introuvable. }
+ */
+router.post('/:id/duplicate', authMiddleware, v.boardId, validate, whiteboard.duplicate)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/zones:
+ *   get:
+ *     summary: Lister les zones lisibles d'un tableau
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200: { description: Zones récupérées avec succès. }
+ *       404: { description: Tableau introuvable. }
+ */
+router.get('/:id/zones', authMiddleware, v.boardId, validate, whiteboardZone.findAll)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/zones:
+ *   post:
+ *     summary: Créer une zone, éventuellement imbriquée (propriétaire)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, x, y, width, height]
+ *             properties:
+ *               name: { type: string, maxLength: 100 }
+ *               x: { type: number }
+ *               y: { type: number }
+ *               width: { type: number, exclusiveMinimum: 0 }
+ *               height: { type: number, exclusiveMinimum: 0 }
+ *               parentZoneId: { type: string, format: uuid, nullable: true }
+ *               zIndex: { type: integer }
+ *     responses:
+ *       201: { description: Zone créée avec succès. }
+ *       400: { description: Données invalides (géométrie, parent, profondeur). }
+ *       403: { description: Réservé au propriétaire. }
+ *       409: { description: Tableau archivé. }
+ */
+router.post('/:id/zones', authMiddleware, v.boardId, v.zoneCreate, validate, whiteboardZone.create)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/zones/{zoneId}:
+ *   patch:
+ *     summary: Modifier une zone (propriétaire ; la zone par défaut ne peut qu'être renommée)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *       - { in: path, name: zoneId, required: true, schema: { type: string, format: uuid } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name: { type: string }
+ *               x: { type: number }
+ *               y: { type: number }
+ *               width: { type: number }
+ *               height: { type: number }
+ *               zIndex: { type: integer }
+ *               parentZoneId: { type: string, format: uuid, nullable: true }
+ *               baseVersion: { type: integer, description: Version attendue (409 si périmée) }
+ *     responses:
+ *       200: { description: Zone mise à jour avec succès. }
+ *       400: { description: Données invalides (cycle, profondeur, zone par défaut). }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Zone introuvable. }
+ *       409: { description: Version périmée ou tableau archivé. }
+ */
+router.patch('/:id/zones/:zoneId', authMiddleware, v.zoneParams, v.zoneUpdate, validate, whiteboardZone.update)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/zones/{zoneId}:
+ *   delete:
+ *     summary: Supprimer une zone, ses zones filles et leur contenu (propriétaire)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *       - { in: path, name: zoneId, required: true, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200: { description: Zone supprimée avec succès. }
+ *       400: { description: La zone par défaut ne peut pas être supprimée. }
+ *       403: { description: Réservé au propriétaire. }
+ *       404: { description: Zone introuvable. }
+ */
+router.delete('/:id/zones/:zoneId', authMiddleware, v.zoneParams, validate, whiteboardZone.delete)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/objects:
+ *   get:
+ *     summary: Lister les objets des zones lisibles (traits, textes, cartes mentales…)
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *       - { in: query, name: zoneId, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200: { description: Objets récupérés avec succès. }
+ *       404: { description: Tableau introuvable. }
+ */
+router.get('/:id/objects', authMiddleware, v.boardId, v.objectList, validate, whiteboardObject.findAll)
+
+/**
+ * @swagger
+ * /whiteboards/{id}/operations:
+ *   post:
+ *     summary: Appliquer un lot d'opérations sur les objets (200 au plus)
+ *     description: >
+ *       Chaque opération a son propre résultat (`applied` ou `rejected` avec un code machine : forbidden,
+ *       version_conflict, not_found, zone_not_found, parent_not_found, conflict, invalid). Une création rejouée
+ *       avec le même objectId est un succès (`duplicate: true`). L'auteur est l'utilisateur authentifié.
+ *     tags: [Whiteboard]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [operations]
+ *             properties:
+ *               operations:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   required: [operationId, kind, objectId]
+ *                   properties:
+ *                     operationId: { type: string, format: uuid }
+ *                     kind: { type: string, enum: [object.create, object.update, object.transform, object.delete] }
+ *                     objectId: { type: string, format: uuid, description: Généré par le client à la création }
+ *                     zoneId: { type: string, format: uuid, description: Création uniquement }
+ *                     parentObjectId: { type: string, format: uuid, nullable: true, description: Création uniquement }
+ *                     type: { type: string, enum: [stroke, shape, text, sticky, mindmap], description: Création uniquement }
+ *                     geometry: { type: object, description: "Création : x, y, width, height, rotation, zIndex" }
+ *                     style: { type: object, description: "Création : color, fillColor, width, opacity, fontSize" }
+ *                     payload: { type: object, description: Création, selon le type }
+ *                     baseVersion: { type: integer, description: Obligatoire pour update et transform }
+ *                     changes: { type: object, description: "update : payload, style ; transform : x, y, width, height, rotation, zIndex" }
+ *     responses:
+ *       200: { description: Opérations traitées (voir le statut de chacune). }
+ *       400: { description: Lot invalide. }
+ *       404: { description: Tableau introuvable. }
+ *       409: { description: Tableau archivé. }
+ */
+router.post('/:id/operations', authMiddleware, v.boardId, v.operations, validate, whiteboardObject.applyOperations)
+
+module.exports = (app) => {
+  /**
+   * @swagger
+   * tags:
+   *   name: Whiteboard
+   *   description: Whiteboards pédagogiques (tableaux, zones et objets)
+   */
+  app.use('/whiteboards', router)
+}

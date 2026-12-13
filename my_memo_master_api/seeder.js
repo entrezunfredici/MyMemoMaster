@@ -60,6 +60,12 @@ const seedDatabase = async () => {
     await db.Diagramme.bulkCreate(require('./seeds/Diagramme.seed.json'))
     console.log('diagrammes table seeded successfully')
 
+    // Whiteboard : le tableau, puis ses zones (la zone par défaut d'abord), puis les objets (conteneur avant ses traits)
+    await db.Whiteboard.bulkCreate(require('./seeds/Whiteboard.seed.json'))
+    await db.WhiteboardZone.bulkCreate(require('./seeds/WhiteboardZone.seed.json'))
+    await db.WhiteboardObject.bulkCreate(require('./seeds/WhiteboardObject.seed.json'))
+    console.log('Whiteboards seeded successfully')
+
     await db.LeitnerSystem.bulkCreate(require('./seeds/LeitnerSystem.seed.json'))
     console.log('LeitnerSystems table seeded successfully')
 

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "0b6e5d3c-1a2f-4c7e-9a10-000000000011",
+    "whiteboardId": 1,
+    "zoneId": "0b6e5d3c-1a2f-4c7e-9a10-000000000001",
+    "parentObjectId": null,
+    "type": "text",
+    "x": 40,
+    "y": 40,
+    "width": 420,
+    "height": 120,
+    "style": { "fontSize": 24 },
+    "payload": { "source": "Deuxième loi de Newton : F = ma" },
+    "createdBy": 3
+  },
+  {
+    "id": "0b6e5d3c-1a2f-4c7e-9a10-000000000012",
+    "whiteboardId": 1,
+    "zoneId": "0b6e5d3c-1a2f-4c7e-9a10-000000000001",
+    "parentObjectId": "0b6e5d3c-1a2f-4c7e-9a10-000000000011",
+    "type": "stroke",
+    "x": 40,
+    "y": 170,
+    "width": 300,
+    "height": 6,
+    "style": { "color": "#dc2626", "width": 3 },
+    "payload": { "points": [0, 3, 100, 0, 200, 6, 300, 3] },
+    "createdBy": 3
+  },
+  {
+    "id": "0b6e5d3c-1a2f-4c7e-9a10-000000000013",
+    "whiteboardId": 1,
+    "zoneId": "0b6e5d3c-1a2f-4c7e-9a10-000000000002",
+    "parentObjectId": null,
+    "type": "sticky",
+    "x": 620,
+    "y": 20,
+    "width": 240,
+    "height": 120,
+    "style": { "fillColor": "#fef08a" },
+    "payload": { "text": "Calculer F pour m = 2 kg et a = 3 m/s²" },
+    "createdBy": 3
+  }
+]
