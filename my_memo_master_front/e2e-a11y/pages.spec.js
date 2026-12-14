@@ -37,6 +37,8 @@ const PAGES = [
   { path: '/flashcards/1/cards', label: 'Cartes d’un système' },
   { path: '/flashcardssession/1', label: 'Session de révision' },
   { path: '/mindmaps', label: 'Cartes mentales' },
+  { path: '/whiteboards', label: 'Tableaux blancs' },
+  { path: '/whiteboards/1', label: 'Tableau blanc' },
   { path: '/calendar', label: 'Calendrier' },
   { path: '/todo', label: 'À faire' },
   { path: '/guided-revision/start/1', label: 'Parcours de révision guidé' },

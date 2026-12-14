@@ -59,7 +59,7 @@ describe('MobileNav — barre du bas', () => {
     const wrapper = mountNav()
     await wrapper.find('[data-testid="mobile-nav-more"]').trigger('click')
     const labels = [...sheet().querySelectorAll('a')].map((a) => a.getAttribute('aria-label'))
-    expect(labels).toEqual(['Classe', 'Calendrier & rappels', 'To-do', 'Ma Progression', 'Profil', 'Réglages'])
+    expect(labels).toEqual(['Classe', 'Tableaux blancs', 'Calendrier & rappels', 'To-do', 'Ma Progression', 'Profil', 'Réglages'])
     wrapper.unmount()
   })
 

@@ -14748,3 +14748,35 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Vérifié** : lint complet propre ; suite complète 165 suites, 3602 tests verts. **Non vérifié** : migration sur PostgreSQL (pas de Docker ni de PostgreSQL sur ce poste).
 
 **Dette restante côté API** : temps réel (WB 1.0), médias attachés aux objets, historique, test de charge/concurrence, migration sur PostgreSQL à jouer en préprod.
+
+---
+
+## 2026-12-14 — [ADD] Whiteboard F0.1 : liste des tableaux et dessin au stylo (front, `dev_front_whiteboard`)
+
+**Créés** (`my_memo_master_front/`) : `src/helpers/whiteboardApi.js`, `src/helpers/whiteboardGeometry.js`, `src/composables/useWhiteboardBoard.js`, `src/components/whiteboard/WhiteboardCanvasComponent.vue`, `WhiteboardToolbarComponent.vue`, `src/pages/WhiteboardsPage.vue`, `WhiteboardPage.vue`, tests `test/helpers/whiteboardGeometry.test.js`, `test/composables/useWhiteboardBoard.test.js`, `test/components/WhiteboardsPage.test.js`, `WhiteboardPage.test.js`.
+**Modifiés** : `src/router/routes.js` (`/whiteboards`, `/whiteboards/:id`), `src/App.vue` et `MobileNavComponent.vue` (entrée de menu), `e2e-a11y/pages.spec.js` (2 pages). API : `services/Whiteboard.service.js`, `WhiteboardZone.service.js`, `WhiteboardPolicy.service.js` (`myActions` par zone) + 1 test.
+
+**Utilisable** : liste des tableaux (créer, dupliquer, archiver, restaurer, supprimer après confirmation) ; ouverture d'un tableau avec ses zones et ses traits ; stylo (6 couleurs, épaisseur), gomme, déplacement, zoom ; lecture seule automatique sans droit de création ou si archivé ; enregistrement automatique avec indicateur.
+
+**Vérifié** : suite front complète 3384 tests (202 fichiers) après correction de `MobileNavComponent.test.js` (entrée de menu ajoutée), 28 tests front nouveaux, ESLint propre sur les fichiers touchés, `audit:colors`, `audit:tailwind` et `audit:a11y --strict` à 0 écart, API `whiteboard.test.js` 62/62. **Mise à jour du même jour : Konva.** Le rendu SVG est remplacé par Konva (dépendance `konva` ajoutée, sans `vue-konva`, voir DECISIONS 2026-12-14 ; CONVENTIONS mis à jour). `WhiteboardCanvasComponent.vue` réécrit, même contrat. Nouveau test navigateur `e2e-a11y/whiteboard-editor.spec.js` : trait tracé à la souris (pixels), envoi `object.create`, gomme et `object.delete`, axe WCAG 2.1 AA : **1/1 vert** ; `vite build` OK (page du tableau 211 ko, 67 ko gzip, chargée à la demande).
+**Non vérifié** : performances sur beaucoup de traits, appareils tactiles, `npm run test:a11y` complet.
+
+**Hypothèses** : voir DECISIONS (SVG natif, pas de konva).
+
+**Dette / suite** : création et édition des zones dans l'interface, panneau de partage (droits par utilisateur / classe), texte, formes, notes, cartes mentales, copier-coller, annuler / rétablir, temps réel (WB 1.0), clavier pour le dessin, fond sombre (le trait noir y serait invisible).
+
+---
+
+## 2026-12-14 — [ADD] Whiteboard : lot de tests e2e (navigateur réel) et correction Swagger
+
+**Créés** (`my_memo_master_front/`) : `e2e/whiteboard.spec.js` (stack réelle : API, base, Chromium ; 3 parcours), `e2e-a11y/whiteboard-editor.spec.js` (API simulée, déjà décrit plus haut).
+**Corrigé** : `my_memo_master_api/routes/Whiteboard.routes.js` — la description Swagger de la pagination contenait des accolades qui rendaient le YAML invalide (erreur `YAMLSemanticError` au démarrage de l'API, doc `/whiteboards/.../objects` perdue). Détecté en lançant l'API pour de vrai ; les tests Jest ne chargent pas la doc.
+
+**Parcours `e2e/whiteboard.spec.js`** (état monté par l'API, assertions par l'interface, titres horodatés donc rejouables) :
+1. enseignant : crée un tableau depuis la liste, dessine à la souris, recharge → le trait est conservé ;
+2. élève : tableau d'un autre introuvable → lecture seule après octroi de `read` (stylo désactivé, un tracé ne change rien) → dessine après octroi de `create` ; l'API confirme 2 objets dont un créé par l'élève (auteur = utilisateur authentifié) et l'enseignant retrouve le trait dans son navigateur ;
+3. enseignant : archive (disparaît de la liste, visible dans les archives, tableau en lecture seule), puis restaure.
+
+**Vérifié** : les 3 parcours verts contre l'API réelle sur SQLite, le front buildé et Chromium (25 s). **Non vérifié** : exécution dans la stack docker-compose / PostgreSQL (pas de Docker sur ce poste), partage par groupe classe (global-setup ignore les parcours « classe » sans compte admin utilisable).
+
+**Rejouer sans Docker** (comptes de test jetables, jamais la base de développement) : base SQLite temporaire (`DB_STORAGE`) avec rôles et deux comptes (étudiant rôle 2, enseignant rôle 3, e-mails validés) ; API lancée avec `PG_HOST=` **vide** (sinon `dotenv` recharge `PG_HOST` du `.env` racine et l'API se connecte à PostgreSQL), `TWO_FACTOR_DISABLED=true`, `RATE_LIMIT_DISABLED=true`, `ENVIRONMENT=dev` ; front buildé avec `VITE_API_URL` pointant sur l'origine de test ; un petit serveur qui sert `dist/` et relaie `/api` vers l'API (une seule origine, comme Traefik) ; puis `E2E_BASE_URL=… npx playwright test --config=playwright.e2e.config.js e2e/whiteboard.spec.js`.

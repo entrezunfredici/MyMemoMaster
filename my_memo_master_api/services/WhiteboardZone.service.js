@@ -44,6 +44,7 @@ class WhiteboardZoneService {
     return [...context.zonesById.values()]
       .filter((zone) => context.can(zone.id, 'read'))
       .sort((a, b) => a.zIndex - b.zIndex)
+      .map((zone) => ({ ...zone.toJSON(), myActions: context.actionsFor(zone.id) }))
   }
 
   /**

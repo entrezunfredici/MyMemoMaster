@@ -6062,3 +6062,37 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Alternative écartée** : pagination par curseur (plus robuste si des objets sont créés pendant le parcours, mais plus lourde). L'offset suffit tant que le chargement initial se fait sans `limit`.
 
 **Conséquences** : un client qui pagine pendant que d'autres dessinent peut voir un doublon ou un trou ; le temps réel (WB 1.0) le corrigera par les événements.
+
+---
+
+## [2026-12-14] Whiteboard (front WB F0.1) : rendu SVG natif, sans konva, et `myActions` renvoyé par l'API
+
+**Contexte** : le front du tableau blanc démarre sur `dev_front_whiteboard`. Le CDC suggérait Konva ; l'utilisateur n'a jamais autorisé l'ajout de `konva` / `vue-konva` (règle du projet : toute dépendance est signalée et validée).
+
+**Décision** :
+- Le tableau est un `<svg>` Vue (un `<path>` par trait, zoom et déplacement par une transformation sur un groupe, événements `pointer*`). **Aucune nouvelle dépendance.**
+- Un trait est envoyé avec une boîte englobante absolue et des points relatifs (`helpers/whiteboardGeometry.js`), après allègement des points trop proches et plafonnement à 5000 points.
+- État du tableau dans `composables/useWhiteboardBoard.js` (et non un store Pinia : l'état est local à la page). Mise à jour optimiste, envoi par lots toutes les 400 ms, un lot en vol à la fois, lot remis en file si le réseau échoue, objet retiré de l'écran si le serveur le refuse.
+- Les couleurs de trait sont des hex enregistrés en base : lues par `themeHex()` (palette du thème), conformément à la règle « aucune couleur en dur ».
+- API : `GET /whiteboards/:id` et `GET /whiteboards/:id/zones` renvoient `myActions` par zone (actions effectives de l'utilisateur), pour que l'interface active ou non le stylo sans deviner les droits.
+
+**Alternative écartée** : Konva (canvas). Meilleur sur des milliers d'objets, mais une dépendance à valider ; le rendu SVG suffit pour le premier lot et la logique (géométrie, file d'opérations) est indépendante du moteur de rendu, donc remplaçable plus tard.
+
+**Conséquences** : au-delà de quelques milliers de traits, le SVG ralentira (à mesurer ; le passage à canvas ne touche que `WhiteboardCanvasComponent.vue`). Le dessin au pointeur n'a pas d'équivalent clavier : le tableau reste un outil de dessin, la consultation et la gestion (liste, titres, droits) restent accessibles au clavier.
+
+---
+
+## [2026-12-14] Whiteboard (front) : passage à Konva (remplace le rendu SVG de F0.1), sans `vue-konva`
+
+**Contexte** : l'utilisateur a autorisé `konva` « si c'est pertinent ». La suite du module (sélection, déplacement et redimensionnement des zones et des objets, texte, export image) est le terrain de Konva ; le rendu SVG de F0.1 (entrée précédente) n'était qu'un premier jet sans dépendance.
+
+**Décision** :
+- Dépendance ajoutée : `konva` 10.x (MIT), **seule**. Pas de `vue-konva` : le composant `WhiteboardCanvasComponent.vue` pilote la scène en impératif (une `Stage`, une couche zones + traits, une couche pour le tracé en cours), ce qui évite une couche de réactivité supplémentaire sur des milliers de nœuds et une dépendance de moins à maintenir.
+- Les traits n'écoutent aucun événement (`listening: false`) : la gomme calcule le trait touché avec `strokeHit` (géométrie pure, testée). C'est ce qui rend l'affichage de milliers de traits viable.
+- Le composant garde le même contrat (props, événements `stroke` / `erase-at`, méthodes `zoomBy` / `resetView`) : page, composable et API sont inchangés.
+- Konva n'est chargé qu'avec la page du tableau (chunk paresseux, ~67 ko gzip), pas pour le reste du site.
+- Tests : Konva exige un vrai canvas, absent de jsdom ; les tests unitaires remplacent le composant par une doublure, et le rendu est vérifié en navigateur par `e2e-a11y/whiteboard-editor.spec.js` (trait dessiné, envoyé, effacé ; axe WCAG 2.1 AA).
+
+**Alternative écartée** : `vue-konva` (composants déclaratifs). Plus idiomatique en Vue, mais une dépendance de plus et une réactivité coûteuse sur de gros tableaux.
+
+**Conséquences** : le contenu du canvas n'est pas lisible par un lecteur d'écran (le conteneur porte un `role="img"` et un nom) ; l'équivalent textuel du contenu (liste des objets) reste à prévoir. Un fond sombre devra recolorer les traits noirs.

@@ -92,6 +92,24 @@ const routes = [
     }
   },
   {
+    path: '/whiteboards',
+    name: 'whiteboards',
+    component: () => import('../pages/WhiteboardsPage.vue'),
+    meta: {
+      title: 'Tableaux blancs',
+      private: true
+    }
+  },
+  {
+    path: '/whiteboards/:id(\\d+)',
+    name: 'whiteboard',
+    component: () => import('../pages/WhiteboardPage.vue'),
+    meta: {
+      title: 'Tableau blanc',
+      private: true
+    }
+  },
+  {
     // Publique : ouverte par n'importe qui possédant le lien (lecture seule)
     path: '/partage/carte/:token',
     name: 'mindmap-shared',

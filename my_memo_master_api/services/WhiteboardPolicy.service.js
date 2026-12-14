@@ -21,6 +21,7 @@ const SUBJECT_TYPES = ['user', 'classGroup']
  * @property {boolean} isOwner - L'utilisateur est le propriétaire du tableau
  * @property {Map<string, Object>} zonesById - Toutes les zones du tableau (pas seulement les lisibles)
  * @property {(zoneId: string, action: string) => boolean} can - Droit effectif sur une zone
+ * @property {(zoneId: string) => string[]} actionsFor - Actions effectives sur une zone (pour l'interface)
  */
 
 class WhiteboardPolicyService {
@@ -57,8 +58,10 @@ class WhiteboardPolicyService {
       return false
     }
 
+    const actionsFor = (zoneId) => ACTIONS.filter((action) => can(zoneId, action))
+
     if (!isOwner && !zones.some((zone) => can(zone.id, 'read'))) throw this.notFound()
-    return { board, isOwner, zonesById, can }
+    return { board, isOwner, zonesById, can, actionsFor }
   }
 
   /**

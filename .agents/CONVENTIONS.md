@@ -234,6 +234,7 @@ Règles :
 | App mobile (Android) | @capacitor/core + @capacitor/android + @capacitor/cli (MIT) - voir DECISIONS 2026-10-12 |
 | Math front | katex (rendu lecture seule — MathJax écarté) + mathlive (éditeur WYSIWYG, chargé lazy — voir DECISIONS 2026-07-19) |
 | Graphiques front | chart.js + vue-chartjs |
+| Tableau blanc front (canvas) | konva (MIT, utilisé directement, sans `vue-konva` — voir DECISIONS 2026-12-14) |
 | Visite guidée front (onboarding) | driver.js (MIT) |
 | Accessibilité (tests front) | axe-core (dev) + @playwright/test + @axe-core/playwright (dev, audit de contraste RGAA 3.2 en navigateur réel — voir DECISIONS 2026-08-29) |
 | Extraction de texte PDF (API, C-01 Génération IA) | pdfjs-dist (Apache-2.0, zéro dépendance runtime — pdf-parse et unpdf écartés, voir DECISIONS 2026-09-01) |

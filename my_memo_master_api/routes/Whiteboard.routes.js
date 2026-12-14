@@ -328,10 +328,10 @@ router.delete(
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *       - { in: query, name: zoneId, schema: { type: string, format: uuid } }
- *       - { in: query, name: limit, description: Pagination facultative (1 à 5000) ; sans limit, tout est renvoyé., schema: { type: integer } }
+ *       - { in: query, name: limit, description: "Pagination facultative (1 à 5000) ; sans limit, tout est renvoyé.", schema: { type: integer } }
  *       - { in: query, name: offset, schema: { type: integer } }
  *     responses:
- *       200: { description: Objets récupérés avec succès (pagination { limit, offset, total } si limit est fourni). }
+ *       200: { description: "Objets récupérés avec succès (clé pagination avec limit, offset et total si limit est fourni)." }
  *       404: { description: Tableau introuvable. }
  */
 router.get('/:id/objects', authMiddleware, v.boardId, v.objectList, validate, whiteboardObject.findAll)

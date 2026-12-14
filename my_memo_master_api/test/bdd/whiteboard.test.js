@@ -828,3 +828,18 @@ describe('objets - pagination facultative', () => {
     expect((await get(`/${board.id}/objects?offset=-1`)).status).toBe(400)
   })
 })
+
+describe('zones - actions de l\'utilisateur (myActions)', () => {
+  it('renvoie à chacun ses actions effectives par zone', async () => {
+    const board = await createBoard('Actions')
+    const zoneId = defaultZone(board).id
+    await grant(zoneId, 'user', student.userId, ['read', 'create'])
+
+    const owner = await get(`/${board.id}`)
+    expect(defaultZone(owner.body.data).myActions).toEqual(['read', 'create', 'edit_content', 'transform', 'delete'])
+    const pupil = await get(`/${board.id}`, studentToken)
+    expect(defaultZone(pupil.body.data).myActions).toEqual(['read', 'create'])
+    const zones = await get(`/${board.id}/zones`, studentToken)
+    expect(zones.body.data[0].myActions).toEqual(['read', 'create'])
+  })
+})

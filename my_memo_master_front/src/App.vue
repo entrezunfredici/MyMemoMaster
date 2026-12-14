@@ -42,6 +42,10 @@
             :class="[route?.name === 'moderation' ? 'text-light bg-primary' : 'text-primary bg-light', 'p-3 rounded-lg']">
             <ShieldExclamationIcon class="size-8" />
           </router-link>
+          <router-link to="/whiteboards" aria-label="Tableaux blancs" title="Tableaux blancs"
+            :class="[route?.name && route.name.includes('whiteboard') ? 'text-light bg-primary' : 'text-primary bg-light', 'p-3 rounded-lg']">
+            <PresentationChartLineIcon class="size-8" />
+          </router-link>
           <router-link to="/calendar" data-tour="calendar" aria-label="Calendrier & rappels"
             :class="[route?.name && route.name.includes('calendar') ? 'text-light bg-primary' : 'text-primary bg-light', 'p-3 rounded-lg']"
             title="Calendrier & rappels">
@@ -126,7 +130,7 @@ import SettingsIcon from '@/icons/SettingsIcon.vue'
 // import CreditsIcon from '@/icons/CommunityIcon.vue'
 import ClassroomIcon from '@/icons/ClassroomIcon.vue'
 import KpiIcon from '@/icons/KpiIcon.vue'
-import { HomeIcon, CalendarIcon, CheckCircleIcon, ShieldCheckIcon, ShieldExclamationIcon, SparklesIcon } from '@heroicons/vue/24/outline'
+import { HomeIcon, CalendarIcon, CheckCircleIcon, ShieldCheckIcon, ShieldExclamationIcon, SparklesIcon, PresentationChartLineIcon } from '@heroicons/vue/24/outline'
 import { useBadgesStore } from '@/stores/badges'
 import { useRole } from '@/composables/useRole'
 import { useRoute } from 'vue-router'

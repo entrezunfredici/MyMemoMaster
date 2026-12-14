@@ -67,7 +67,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { Bars3Icon, HomeIcon, CalendarIcon, CheckCircleIcon, ShieldCheckIcon, ShieldExclamationIcon, SparklesIcon } from '@heroicons/vue/24/outline'
+import { Bars3Icon, HomeIcon, CalendarIcon, CheckCircleIcon, ShieldCheckIcon, ShieldExclamationIcon, SparklesIcon, PresentationChartLineIcon } from '@heroicons/vue/24/outline'
 import { useBadgesStore } from '@/stores/badges'
 import ExercisesIcon from '@/icons/ExercisesIcon.vue'
 import FlashardIcon from '@/icons/FlashardIcon.vue'
@@ -104,6 +104,7 @@ const moreItems = computed(() => [
   ...(canModerate.value
     ? [{ to: '/moderation', label: 'Modération', icon: ShieldExclamationIcon, exact: 'moderation' }]
     : []),
+  { to: '/whiteboards', label: 'Tableaux blancs', icon: PresentationChartLineIcon, match: 'whiteboard' },
   { to: '/calendar', label: 'Calendrier & rappels', icon: CalendarIcon, tour: 'calendar', match: 'calendar' },
   { to: '/todo', label: 'To-do', icon: CheckCircleIcon, tour: 'todo', exact: 'todo' },
   { to: '/kpi', label: 'Ma Progression', icon: KpiIcon, tour: 'kpi', exact: 'kpi' },

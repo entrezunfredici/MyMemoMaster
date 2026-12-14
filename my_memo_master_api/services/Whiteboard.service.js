@@ -104,7 +104,11 @@ class WhiteboardService {
     const zones = [...context.zonesById.values()]
       .filter((zone) => context.can(zone.id, 'read'))
       .sort((a, b) => a.zIndex - b.zIndex)
-    return { ...context.board.toJSON(), isOwner: context.isOwner, zones }
+    return {
+      ...context.board.toJSON(),
+      isOwner: context.isOwner,
+      zones: zones.map((zone) => ({ ...zone.toJSON(), myActions: context.actionsFor(zone.id) }))
+    }
   }
 
   /**
