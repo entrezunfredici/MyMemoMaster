@@ -14797,7 +14797,7 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Non vérifié** : aucun essai sur téléphone ; vérification de l'App Link par Android.
 
 **À faire avant que ça marche en prod** (actions de l'utilisateur) :
-1. Ajouter dans `assetlinks.json` l'empreinte SHA-256 de la **clé de signature Google Play** (Play Console → Intégrité de l'application). Seule l'empreinte de la clé d'envoi y est (lue sur `app-release.aab`) : une app installée depuis le Play Store est signée par Google.
+1. ~~Ajouter dans `assetlinks.json` l'empreinte SHA-256 de la clé de signature Google Play~~ — fait le 2026-12-15 : le fichier contient la clé d'envoi et les deux empreintes Google Play (classique et post-quantique).
 2. Déclarer les nouvelles adresses de retour : `https://app.my-memo-master.com/oauth/callback/google/app` (Google Cloud) et `.../microsoft/app` (Microsoft Entra). GitHub accepte les sous-chemins de l'URL déclarée : rien à faire.
 3. Déployer API + front (le fichier doit répondre sur `https://app.my-memo-master.com/.well-known/assetlinks.json`), puis publier une nouvelle version Android (`versionCode` à incrémenter, `npm run build:mobile:prod`).
 

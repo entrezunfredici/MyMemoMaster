@@ -5,7 +5,9 @@
       "namespace": "android_app",
       "package_name": "com.vocklor.mymemomaster",
       "sha256_cert_fingerprints": [
-        "B7:9E:58:3E:ED:73:0D:AB:CF:58:AE:EE:26:55:B8:88:DB:28:44:2D:3B:25:33:D4:46:13:78:8C:6C:7C:EA:18"
+        "B7:9E:58:3E:ED:73:0D:AB:CF:58:AE:EE:26:55:B8:88:DB:28:44:2D:3B:25:33:D4:46:13:78:8C:6C:7C:EA:18",
+        "C5:C4:16:21:7A:FF:4E:A1:55:46:CA:2C:FC:2C:C0:75:59:49:3C:67:AF:8B:88:40:66:93:9C:19:C3:EC:54:72",
+        "E7:26:F5:65:EF:34:17:01:0D:C5:1A:3C:25:B9:7C:B1:94:11:FD:07:51:91:DB:B3:24:63:4A:5D:F9:E6:7F:ED"
       ]
     }
   }
