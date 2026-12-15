@@ -27,7 +27,7 @@ exports.providers = async (req, res) => {
 
 exports.authorizeUrl = async (req, res) => {
   try {
-    res.status(200).send(oauthService.buildAuthorizeUrl(req.params.provider))
+    res.status(200).send(oauthService.buildAuthorizeUrl(req.params.provider, req.query?.client))
   } catch (error) {
     respondError(res, error, "Erreur lors de la préparation de la connexion.")
   }

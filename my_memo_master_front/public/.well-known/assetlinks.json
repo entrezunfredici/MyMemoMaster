@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.vocklor.mymemomaster",
+      "sha256_cert_fingerprints": [
+        "B7:9E:58:3E:ED:73:0D:AB:CF:58:AE:EE:26:55:B8:88:DB:28:44:2D:3B:25:33:D4:46:13:78:8C:6C:7C:EA:18"
+      ]
+    }
+  }
+]

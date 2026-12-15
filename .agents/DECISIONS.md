@@ -6096,3 +6096,22 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Alternative écartée** : `vue-konva` (composants déclaratifs). Plus idiomatique en Vue, mais une dépendance de plus et une réactivité coûteuse sur de gros tableaux.
 
 **Conséquences** : le contenu du canvas n'est pas lisible par un lecteur d'écran (le conteneur porte un `role="img"` et un nom) ; l'équivalent textuel du contenu (liste des objets) reste à prévoir. Un fond sombre devra recolorer les traits noirs.
+
+---
+
+## [2026-12-15] OAuth dans l'application Android : onglet Chrome intégré + App Link sur un chemin de retour dédié
+
+**Contexte** : dans l'application (WebView Capacitor), la connexion Google/GitHub/Microsoft partait dans Chrome et y revenait : le `state` gardé par l'application était introuvable, la connexion échouait. Google refuse de toute façon la connexion dans une WebView.
+
+**Décision** :
+- La page du fournisseur s'ouvre dans un onglet Chrome intégré (`@capacitor/browser`). Le retour revient dans l'application par un **App Link vérifié** (`autoVerify`, `public/.well-known/assetlinks.json`), reçu par `@capacitor/app` (`appUrlOpen`, et `getLaunchUrl` si Android a arrêté l'application entre-temps).
+- Adresse de retour **propre à l'application** : `/oauth/callback/<fournisseur>/app`. L'API la choisit avec `GET /users/oauth/:provider/authorize-url?client=android` et inscrit le client dans le `state` signé ; l'échange du code reprend donc la même adresse sans changer `POST /users/oauth/:provider/login`.
+- Dans l'application, le `state` est gardé en localStorage (sessionStorage sur le web) : il survit si Android arrête l'application pendant la connexion.
+
+**Alternatives écartées** :
+- Réutiliser l'adresse de retour web en App Link : sur un téléphone qui a l'application, une connexion faite sur le site dans Chrome reviendrait dans l'application, sans son `state`.
+- Schéma personnalisé (`com.vocklor.mymemomaster://`) : Google ne l'accepte pas pour un client web, et n'importe quelle application peut déclarer le même schéma et intercepter le code. Sans PKCE, ce code suffit à ouvrir la session.
+- Masquer les boutons OAuth dans l'application : écarté par l'utilisateur.
+
+**Conséquences** : deux nouvelles dépendances (`@capacitor/browser`, `@capacitor/app`, MIT). Les adresses `.../google/app` et `.../microsoft/app` doivent être déclarées chez Google et Microsoft. `assetlinks.json` doit contenir l'empreinte de la clé de signature Google Play ; changer de clé de signature casse le retour. Si la vérification de l'App Link échoue, le retour s'ouvre dans Chrome, où la page `/oauth/callback/:provider/app` explique de revenir dans l'application.
+

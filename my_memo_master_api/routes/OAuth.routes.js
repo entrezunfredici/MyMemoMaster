@@ -51,6 +51,13 @@ router.get('/providers', oauth.providers)
  *         schema:
  *           type: string
  *           enum: [google, github, microsoft]
+ *       - in: query
+ *         name: client
+ *         required: false
+ *         description: android pour l'application mobile (retour sur /oauth/callback/{provider}/app, ouvert par l'application) ; web par défaut.
+ *         schema:
+ *           type: string
+ *           enum: [web, android]
  *     responses:
  *       200:
  *         description: URL d'autorisation et state.
@@ -64,7 +71,7 @@ router.get('/providers', oauth.providers)
  *                 state:
  *                   type: string
  *       400:
- *         description: Fournisseur inconnu.
+ *         description: Fournisseur ou client inconnu.
  *       404:
  *         description: Fournisseur non configuré.
  *       500:

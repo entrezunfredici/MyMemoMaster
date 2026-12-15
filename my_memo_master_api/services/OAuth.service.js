@@ -31,7 +31,14 @@ class OAuthError extends Error {
 // RAISON: un `state` ne peut jamais être accepté comme jeton d'accès (la signature échoue dans Auth.middleware.js)
 const stateSecret = () => `${process.env.AUTH_JWT_SECRET}:oauth-state`
 
-const redirectUri = (providerId) => `${getFrontUrl()}/oauth/callback/${providerId}`
+// Clients pris en charge : `web` (front dans un navigateur) et `android` (application Capacitor)
+const CLIENTS = ['web', 'android']
+
+// CHOIX: l'application Android revient sur un chemin à part (`/oauth/callback/<fournisseur>/app`)
+// RAISON: ce chemin seul est déclaré en App Link Android. Sur le chemin web, un téléphone qui a l'application
+// ouvrirait l'application au retour d'une connexion faite dans Chrome, où le `state` attendu n'existe pas.
+const redirectUri = (providerId, client = 'web') =>
+  `${getFrontUrl()}/oauth/callback/${providerId}${client === 'android' ? '/app' : ''}`
 
 const isEnabled = (provider) => Boolean(provider && provider.clientId && provider.clientSecret)
 
@@ -41,8 +48,8 @@ const requireProvider = (providerId) => {
   return provider
 }
 
-const googleClient = (provider) =>
-  new OAuth2Client(provider.clientId, provider.clientSecret, redirectUri(provider.id))
+const googleClient = (provider, client) =>
+  new OAuth2Client(provider.clientId, provider.clientSecret, redirectUri(provider.id, client))
 
 // Identifiant du tenant réservé aux comptes Microsoft personnels (MSA)
 const MICROSOFT_CONSUMER_TENANT_ID = '9188040d-6c67-4c5b-b112-36a304b66dad'
@@ -112,19 +119,25 @@ class OAuthService {
    * Prépare la redirection vers le fournisseur : URL d'autorisation et jeton `state` signé.
    * Le front garde `state` en sessionStorage et le compare au retour (protection CSRF) ; le serveur
    * vérifie en plus sa signature et le fournisseur visé lors de l'échange du code.
+   * Le client (web ou android) est inscrit dans le `state` signé : l'échange du code reprend la même
+   * adresse de retour sans que le front ait à la renvoyer.
    *
    * @param {string} providerId - google, github ou microsoft
+   * @param {string} [client='web'] - web ou android (adresse de retour de l'application)
    * @returns {{ url: string, state: string }}
    * @throws {OAuthError} 404 si le fournisseur est inconnu ou non configuré
    */
-  buildAuthorizeUrl(providerId) {
+  buildAuthorizeUrl(providerId, client = 'web') {
     const provider = requireProvider(providerId)
-    const state = jwt.sign({ provider: provider.id, nonce: crypto.randomBytes(16).toString('hex') }, stateSecret(), {
-      expiresIn: STATE_EXPIRES_IN
-    })
+    const targetClient = CLIENTS.includes(client) ? client : 'web'
+    const state = jwt.sign(
+      { provider: provider.id, client: targetClient, nonce: crypto.randomBytes(16).toString('hex') },
+      stateSecret(),
+      { expiresIn: STATE_EXPIRES_IN }
+    )
 
     if (provider.id === 'google') {
-      const url = googleClient(provider).generateAuthUrl({
+      const url = googleClient(provider, targetClient).generateAuthUrl({
         scope: ['openid', 'email', 'profile'],
         state,
         prompt: 'select_account'
@@ -134,7 +147,7 @@ class OAuthService {
 
     const params = new URLSearchParams({
       client_id: provider.clientId,
-      redirect_uri: redirectUri(provider.id),
+      redirect_uri: redirectUri(provider.id, targetClient),
       response_type: 'code',
       scope: provider.scope,
       state
@@ -147,12 +160,13 @@ class OAuthService {
    *
    * @param {string} state - Jeton `state`
    * @param {string} providerId - Fournisseur attendu
+   * @returns {string} Client pour lequel le state a été émis (web ou android ; web pour un state sans client)
    * @throws {OAuthError} 400 si le state est invalide, expiré ou émis pour un autre fournisseur
    */
   verifyState(state, providerId) {
     try {
       const decoded = jwt.verify(state, stateSecret())
-      if (decoded.provider === providerId) return
+      if (decoded.provider === providerId) return CLIENTS.includes(decoded.client) ? decoded.client : 'web'
     } catch {
       // jeton invalide ou expiré : traité comme un state refusé ci-dessous
     }
@@ -164,18 +178,19 @@ class OAuthService {
    *
    * @param {string} providerId - google, github ou microsoft
    * @param {string} code - Code d'autorisation reçu en retour de redirection
+   * @param {string} [client='web'] - Client de la demande : l'échange doit reprendre la même adresse de retour
    * @returns {Promise<{ providerUserId: string, email: string|null, emailVerified: boolean, name: string|null }>}
    * @throws {OAuthError} Si l'échange échoue ou si le fournisseur ne fournit aucune adresse email
    */
-  async fetchProfile(providerId, code) {
+  async fetchProfile(providerId, code, client = 'web') {
     const provider = requireProvider(providerId)
-    if (provider.id === 'google') return this._fetchGoogleProfile(provider, code)
-    if (provider.id === 'github') return this._fetchGithubProfile(provider, code)
-    return this._fetchMicrosoftProfile(provider, code)
+    if (provider.id === 'google') return this._fetchGoogleProfile(provider, code, client)
+    if (provider.id === 'github') return this._fetchGithubProfile(provider, code, client)
+    return this._fetchMicrosoftProfile(provider, code, client)
   }
 
-  async _fetchGoogleProfile(provider, code) {
-    const client = googleClient(provider)
+  async _fetchGoogleProfile(provider, code, targetClient) {
+    const client = googleClient(provider, targetClient)
     let payload
     try {
       const { tokens } = await client.getToken(code)
@@ -193,7 +208,7 @@ class OAuthService {
     }
   }
 
-  async _fetchGithubProfile(provider, code) {
+  async _fetchGithubProfile(provider, code, client) {
     const token = await fetchJson(provider.tokenUrl, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -201,7 +216,7 @@ class OAuthService {
         client_id: provider.clientId,
         client_secret: provider.clientSecret,
         code,
-        redirect_uri: redirectUri(provider.id)
+        redirect_uri: redirectUri(provider.id, client)
       })
     })
     // GitHub répond 200 avec { error } quand le code est invalide
@@ -220,7 +235,7 @@ class OAuthService {
     }
   }
 
-  async _fetchMicrosoftProfile(provider, code) {
+  async _fetchMicrosoftProfile(provider, code, client) {
     const token = await fetchJson(provider.tokenUrl, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -228,7 +243,7 @@ class OAuthService {
         client_id: provider.clientId,
         client_secret: provider.clientSecret,
         code,
-        redirect_uri: redirectUri(provider.id),
+        redirect_uri: redirectUri(provider.id, client),
         grant_type: 'authorization_code',
         scope: provider.scope
       }).toString()
@@ -260,8 +275,8 @@ class OAuthService {
    */
   async login(providerId, code, state) {
     requireProvider(providerId)
-    this.verifyState(state, providerId)
-    const profile = await this.fetchProfile(providerId, code)
+    const client = this.verifyState(state, providerId)
+    const profile = await this.fetchProfile(providerId, code, client)
     return this.findOrCreateUser(providerId, profile)
   }
 

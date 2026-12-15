@@ -242,6 +242,18 @@ const routes = [
     }
   },
   {
+    // Retour OAuth de l'application Android (App Link) : ouvert par l'application, ou dans un navigateur si
+    // l'application n'a pas pu le recevoir (la page explique alors quoi faire)
+    path: '/oauth/callback/:provider/app',
+    name: 'oauth-callback-app',
+    component: () => import('../pages/login/OAuthCallbackPage.vue'),
+    meta: {
+      title: 'Connexion en cours',
+      private: false,
+      appReturn: true
+    }
+  },
+  {
     path: '/forgot-password',
     name: 'forgot-password',
     component: () => import('../pages/ForgotPasswordPage.vue'),

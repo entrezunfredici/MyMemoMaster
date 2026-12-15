@@ -22,6 +22,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Retour de connexion Google / GitHub / Microsoft (App Link vérifié par
+                 https://app.my-memo-master.com/.well-known/assetlinks.json). Seul le chemin propre
+                 à l'application est capté : les connexions faites sur le site restent dans le navigateur. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="app.my-memo-master.com" />
+                <data android:pathPattern="/oauth/callback/.*/app" />
+            </intent-filter>
+
         </activity>
 
         <provider

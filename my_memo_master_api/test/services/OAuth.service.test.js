@@ -87,6 +87,28 @@ describe('OAuth.service', () => {
       expect(jwt.decode(state).provider).toBe('github')
     })
 
+    test('buildAuthorizeUrl - github android - retour sur le chemin de l’application, client dans le state', () => {
+      enableAll()
+      const { url, state } = oauthService.buildAuthorizeUrl('github', 'android')
+      expect(new URL(url).searchParams.get('redirect_uri')).toBe('https://front.test/oauth/callback/github/app')
+      expect(jwt.decode(state).client).toBe('android')
+    })
+
+    test('buildAuthorizeUrl - client inconnu - repli sur le retour web', () => {
+      enableAll()
+      const { url, state } = oauthService.buildAuthorizeUrl('github', 'ios')
+      expect(new URL(url).searchParams.get('redirect_uri')).toBe('https://front.test/oauth/callback/github')
+      expect(jwt.decode(state).client).toBe('web')
+    })
+
+    test('buildAuthorizeUrl - google android - client Google construit avec le retour de l’application', () => {
+      enableAll()
+      const { OAuth2Client } = require('google-auth-library')
+      mockGenerateAuthUrl.mockReturnValue('https://accounts.google.com/auth')
+      oauthService.buildAuthorizeUrl('google', 'android')
+      expect(OAuth2Client).toHaveBeenLastCalledWith('x', 'x', 'https://front.test/oauth/callback/google/app')
+    })
+
     test('buildAuthorizeUrl - google - délègue à google-auth-library avec le state', () => {
       enableAll()
       mockGenerateAuthUrl.mockReturnValue('https://accounts.google.com/auth')
@@ -109,6 +131,17 @@ describe('OAuth.service', () => {
       enableAll()
       const { state } = oauthService.buildAuthorizeUrl('github')
       expect(() => oauthService.verifyState(state, 'github')).not.toThrow()
+    })
+
+    test('verifyState - state android - retourne le client android', () => {
+      enableAll()
+      const { state } = oauthService.buildAuthorizeUrl('github', 'android')
+      expect(oauthService.verifyState(state, 'github')).toBe('android')
+    })
+
+    test('verifyState - state signé sans client (émis avant la mise à jour) - retourne web', () => {
+      const state = jwt.sign({ provider: 'github', nonce: 'n' }, `${process.env.AUTH_JWT_SECRET}:oauth-state`)
+      expect(oauthService.verifyState(state, 'github')).toBe('web')
     })
 
     test('verifyState - state émis pour un autre fournisseur - lève une erreur 400', () => {
@@ -395,6 +428,24 @@ describe('OAuth.service', () => {
       enableAll()
       await expect(oauthService.login('github', 'code', 'faux')).rejects.toMatchObject({ status: 400 })
       expect(global.fetch).not.toHaveBeenCalled()
+    })
+
+    test('login - state android - échange le code avec le retour de l’application', async () => {
+      enableAll()
+      const { state } = oauthService.buildAuthorizeUrl('github', 'android')
+      global.fetch.mockResolvedValueOnce(jsonResponse({ error: 'bad_verification_code' }))
+      await expect(oauthService.login('github', 'code', state)).rejects.toMatchObject({ status: 401 })
+      const body = JSON.parse(global.fetch.mock.calls[0][1].body)
+      expect(body.redirect_uri).toBe('https://front.test/oauth/callback/github/app')
+    })
+
+    test('login - state web - échange le code avec le retour web (microsoft)', async () => {
+      enableAll()
+      const { state } = oauthService.buildAuthorizeUrl('microsoft')
+      global.fetch.mockResolvedValueOnce(jsonResponse({}))
+      await expect(oauthService.login('microsoft', 'code', state)).rejects.toMatchObject({ status: 401 })
+      const body = new URLSearchParams(global.fetch.mock.calls[0][1].body)
+      expect(body.get('redirect_uri')).toBe('https://front.test/oauth/callback/microsoft')
     })
 
     test('login - fournisseur non configuré - lève une erreur 404', async () => {

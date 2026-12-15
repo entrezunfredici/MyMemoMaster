@@ -2,16 +2,19 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 
-const { mockPost, mockGet, mockNotify, mockPush } = vi.hoisted(() => ({
+const { mockPost, mockGet, mockNotify, mockPush, mockBrowserOpen } = vi.hoisted(() => ({
   mockPost: vi.fn(),
   mockGet: vi.fn(),
   mockNotify: vi.fn(),
   mockPush: vi.fn(),
+  mockBrowserOpen: vi.fn(),
 }))
 
 vi.mock('@/helpers/api', () => ({ api: { post: mockPost, put: vi.fn(), get: mockGet, del: vi.fn() } }))
 vi.mock('@/helpers/notif.js', () => ({ notif: { notify: mockNotify, clear: vi.fn() } }))
 vi.mock('@/router', () => ({ default: { push: mockPush } }))
+vi.mock('@capacitor/browser', () => ({ Browser: { open: mockBrowserOpen } }))
+vi.mock('@capacitor/app', () => ({ App: { addListener: vi.fn(), getLaunchUrl: vi.fn() } }))
 
 const fakeJwt = (id) => `x.${btoa(JSON.stringify({ id }))}.y`
 
@@ -29,6 +32,8 @@ describe('useAuthStore — connexion OAuth', () => {
 
   afterEach(() => {
     Object.defineProperty(window, 'location', { configurable: true, value: originalLocation })
+    delete window.Capacitor
+    localStorage.clear()
   })
 
   describe('loadOAuthProviders', () => {
@@ -70,6 +75,30 @@ describe('useAuthStore — connexion OAuth', () => {
       expect(assignMock).not.toHaveBeenCalled()
       expect(mockNotify).toHaveBeenCalledWith("Ce mode de connexion n'est pas disponible.", 'error')
     })
+
+    it('application Android - demande le retour de l’application et ouvre un onglet Chrome intégré', async () => {
+      window.Capacitor = { isNativePlatform: () => true }
+      mockGet.mockResolvedValueOnce({ status: 200, data: { url: 'https://idp.test/auth', state: 'st' } })
+      const store = useAuthStore()
+
+      expect(await store.startOAuth('google')).toBe(true)
+
+      expect(mockGet).toHaveBeenCalledWith('users/oauth/google/authorize-url', { client: 'android' })
+      expect(localStorage.getItem('oauthState')).toBe('st')
+      expect(mockBrowserOpen).toHaveBeenCalledWith({ url: 'https://idp.test/auth' })
+      expect(assignMock).not.toHaveBeenCalled()
+    })
+
+    it('application Android - onglet impossible à ouvrir - notifie et retourne false', async () => {
+      window.Capacitor = { isNativePlatform: () => true }
+      mockGet.mockResolvedValueOnce({ status: 200, data: { url: 'https://idp.test/auth', state: 'st' } })
+      mockBrowserOpen.mockRejectedValueOnce(new Error('no activity'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const store = useAuthStore()
+
+      expect(await store.startOAuth('google')).toBe(false)
+      expect(mockNotify).toHaveBeenCalledWith("Impossible d'ouvrir la page de connexion. Veuillez réessayer.", 'error')
+    })
   })
 
   describe('completeOAuth', () => {
@@ -86,6 +115,17 @@ describe('useAuthStore — connexion OAuth', () => {
       expect(store.refreshToken).toBe('rt')
       expect(sessionStorage.getItem('oauthState')).toBeNull()
       expect(mockPush).toHaveBeenCalledWith('/')
+    })
+
+    it('application Android - lit le state gardé en localStorage', async () => {
+      window.Capacitor = { isNativePlatform: () => true }
+      localStorage.setItem('oauthState', 'st')
+      mockPost.mockResolvedValueOnce({ status: 200, data: { token: fakeJwt(7), refreshToken: 'rt' } })
+      mockGet.mockResolvedValue({ status: 200, data: { userId: 7, name: 'Bob' } })
+      const store = useAuthStore()
+
+      expect(await store.completeOAuth('google', 'code', 'st', '/')).toBe(true)
+      expect(localStorage.getItem('oauthState')).toBeNull()
     })
 
     it('state différent de celui mémorisé - refuse sans appeler l’API', async () => {

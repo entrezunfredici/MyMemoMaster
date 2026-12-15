@@ -91,5 +91,12 @@ des dépendances, build, audit de contraste RGAA). Elles ne déclenchent **aucun
 - Le front web utilise un cookie `httpOnly` pour le refresh token (DECISIONS 2026-12-12), mais pas l'application : la WebView est sur `https://localhost`, cross-site avec l'API, qui bloquerait ce cookie tiers. Elle continue donc d'envoyer et de stocker les jetons sans l'en-tête `X-Auth-Mode`.
 - Le jeton de session est dans le `localStorage` de la WebView (pas de stockage sécurisé natif) ; `allowBackup` est donc
   désactivé dans le manifeste pour qu'il ne soit pas restauré sur un autre appareil.
+- Connexion Google / GitHub / Microsoft : la page du fournisseur s'ouvre dans un onglet Chrome intégré et revient dans
+  l'application par un App Link (`https://app.my-memo-master.com/oauth/callback/<fournisseur>/app`). Conditions :
+  `https://app.my-memo-master.com/.well-known/assetlinks.json` (source : `public/.well-known/assetlinks.json`) doit
+  contenir l'empreinte SHA-256 de la clé qui signe l'application installée : clé Google Play (Play Console → Intégrité de
+  l'application) pour le Play Store, clé d'envoi pour un `.aab`/`.apk` installé à la main. Les adresses `.../google/app`
+  et `.../microsoft/app` doivent être déclarées chez Google et Microsoft. Contrôle sur le téléphone :
+  `adb shell pm get-app-links com.vocklor.mymemomaster` (le domaine doit être `verified`). Voir DECISIONS 2026-12-15.
 - Pas de mode hors-ligne : sans réseau, l'app affiche « Impossible de joindre le serveur ».
 - Le service worker de la PWA est inutile dans la WebView (aucun effet).

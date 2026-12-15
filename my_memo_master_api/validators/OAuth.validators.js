@@ -1,9 +1,12 @@
-const { body, param } = require('express-validator')
+const { body, param, query } = require('express-validator')
 const { PROVIDER_IDS } = require('../config/oauth.config')
 
 const providerRule = param('provider').isIn(PROVIDER_IDS).withMessage('Fournisseur de connexion inconnu')
 
-exports.authorizeUrl = [providerRule]
+exports.authorizeUrl = [
+  providerRule,
+  query('client').optional().isIn(['web', 'android']).withMessage('Client inconnu (web ou android attendu)')
+]
 
 exports.login = [
   providerRule,

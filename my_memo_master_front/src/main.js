@@ -18,6 +18,7 @@ import './tailwind.css'
 import App from './App.vue'
 import router from './router'
 import { useAuthStore } from './stores/auth'
+import { listenForOAuthReturn } from './helpers/nativeOAuth'
 
 const app = createApp(App)
 
@@ -32,3 +33,6 @@ app.mount('#app')
 
 // Contrôle de session en arrière-plan : ne bloque pas l'affichage
 useAuthStore().checkSession()
+
+// Application Android : retour de la connexion Google, GitHub ou Microsoft (App Link)
+listenForOAuthReturn(router).catch((error) => console.error('Écoute des retours de connexion impossible', error))

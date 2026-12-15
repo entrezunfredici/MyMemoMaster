@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { notif } from '@/helpers/notif.js'
 import router from '@/router'
 import { api, refreshAccessToken } from '@/helpers/api'
-import { isCookieAuth } from '@/helpers/authMode'
+import { isCookieAuth, isNativeApp } from '@/helpers/authMode'
+import { openOAuthPage, saveOAuthState, takeOAuthState } from '@/helpers/nativeOAuth'
 import { isValidEmail } from '@/helpers/functions.js'
 import { missingsElementsPassword } from '@/helpers/functions.js'
 import { useGuidedTourStore } from '@/stores/guidedTour'
@@ -255,25 +256,35 @@ export const useAuthStore = defineStore('auth', {
     },
 
     /**
-     * Redirige le navigateur vers le fournisseur. Le `state` signé par l'API est gardé en
-     * sessionStorage pour être comparé au retour (protection CSRF).
+     * Redirige le navigateur vers le fournisseur. Le `state` signé par l'API est gardé
+     * (sessionStorage sur le web, localStorage dans l'application) pour être comparé au retour (protection CSRF).
+     * Dans l'application Android, la page du fournisseur s'ouvre dans un onglet Chrome intégré et revient
+     * dans l'application (voir helpers/nativeOAuth.js).
      *
      * @param {string} provider - google, github ou microsoft
      * @returns {Promise<boolean>} false si la redirection n'a pas pu démarrer
      */
     async startOAuth(provider) {
-      const resp = await api.get(`users/oauth/${provider}/authorize-url`)
+      const resp = isNativeApp()
+        ? await api.get(`users/oauth/${provider}/authorize-url`, { client: 'android' })
+        : await api.get(`users/oauth/${provider}/authorize-url`)
       if (!resp || resp.status !== 200 || !resp.data?.url || !resp.data?.state) {
         notif.notify(extractApiError(resp, 'Connexion indisponible pour le moment.'), 'error')
         return false
       }
       try {
-        sessionStorage.setItem('oauthState', resp.data.state)
+        saveOAuthState(resp.data.state)
       } catch {
         notif.notify('Votre navigateur bloque le stockage nécessaire à cette connexion.', 'error')
         return false
       }
-      window.location.assign(resp.data.url)
+      try {
+        await openOAuthPage(resp.data.url)
+      } catch (error) {
+        console.error('Ouverture de la page du fournisseur impossible', error)
+        notif.notify('Impossible d\'ouvrir la page de connexion. Veuillez réessayer.', 'error')
+        return false
+      }
       return true
     },
 
@@ -288,13 +299,7 @@ export const useAuthStore = defineStore('auth', {
      * @returns {Promise<true|false|'twoFactor'>}
      */
     async completeOAuth(provider, code, state, redirect) {
-      let expectedState = null
-      try {
-        expectedState = sessionStorage.getItem('oauthState')
-        sessionStorage.removeItem('oauthState')
-      } catch {
-        expectedState = null
-      }
+      const expectedState = takeOAuthState()
       if (!code || !state || !expectedState || state !== expectedState) {
         notif.notify('La demande de connexion est invalide ou a expiré. Veuillez réessayer.', 'error')
         return false

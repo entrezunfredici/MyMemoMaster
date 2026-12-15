@@ -43,6 +43,14 @@ describe('OAuth.controller', () => {
     expect(res.send).toHaveBeenCalledWith({ url: 'https://x', state: 's' })
   })
 
+  test('authorizeUrl - client android - transmet le client au service', async () => {
+    oauthService.buildAuthorizeUrl.mockReturnValue({ url: 'https://x', state: 's' })
+    const res = makeRes()
+    await controller.authorizeUrl({ params: { provider: 'google' }, query: { client: 'android' } }, res)
+    expect(oauthService.buildAuthorizeUrl).toHaveBeenCalledWith('google', 'android')
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
   test('authorizeUrl - fournisseur non configuré - répond 404 avec le message', async () => {
     oauthService.buildAuthorizeUrl.mockImplementation(() => {
       throw oauthError("Ce mode de connexion n'est pas disponible.", 404)

@@ -231,7 +231,7 @@ Règles :
 | Queue/jobs asynchrones | bullmq + ioredis |
 | HTTP client front | axios |
 | Notifications front | vue-toastification |
-| App mobile (Android) | @capacitor/core + @capacitor/android + @capacitor/cli (MIT) - voir DECISIONS 2026-10-12 |
+| App mobile (Android) | @capacitor/core + @capacitor/android + @capacitor/cli (MIT) - voir DECISIONS 2026-10-12 ; @capacitor/browser + @capacitor/app (MIT, connexion OAuth dans l'application) - voir DECISIONS 2026-12-15 |
 | Math front | katex (rendu lecture seule — MathJax écarté) + mathlive (éditeur WYSIWYG, chargé lazy — voir DECISIONS 2026-07-19) |
 | Graphiques front | chart.js + vue-chartjs |
 | Tableau blanc front (canvas) | konva (MIT, utilisé directement, sans `vue-konva` — voir DECISIONS 2026-12-14) |
