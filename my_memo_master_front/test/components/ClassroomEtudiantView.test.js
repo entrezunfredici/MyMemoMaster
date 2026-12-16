@@ -99,15 +99,15 @@ describe('ClassroomEtudiantView', () => {
     const w = mountView()
     await flushPromises()
     expect(sectionTitles(w)).toEqual([
-      'Prochaines séances', 'Sections du cours', 'Rendus à remettre', 'Échéances à venir', 'Documents partagés', 'Partage de mes KPI',
+      'Prochaines séances', 'Sections du cours', 'Tableaux blancs', 'Rendus à remettre', 'Échéances à venir', 'Documents partagés', 'Partage de mes KPI',
     ])
   })
 
-  it('une recherche masque séances, échéances et partage de KPI (non filtrables) mais pas les autres', async () => {
+  it('une recherche masque séances, échéances et partage de KPI (non filtrables) mais pas les autres (tableaux compris)', async () => {
     const w = mountView()
     await flushPromises()
     await w.find('input[aria-label^="Rechercher"]').setValue('dm')
-    expect(sectionTitles(w)).toEqual(['Sections du cours', 'Rendus à remettre', 'Documents partagés'])
+    expect(sectionTitles(w)).toEqual(['Sections du cours', 'Tableaux blancs', 'Rendus à remettre', 'Documents partagés'])
   })
 
   it('effacer la recherche rétablit tout', async () => {
@@ -115,7 +115,7 @@ describe('ClassroomEtudiantView', () => {
     await flushPromises()
     await w.find('input[aria-label^="Rechercher"]').setValue('dm')
     await w.find('button[aria-label="Effacer la recherche"]').trigger('click')
-    expect(sectionTitles(w)).toHaveLength(6)
+    expect(sectionTitles(w)).toHaveLength(7)
   })
 
   it('changer de groupe recharge ses données et réinitialise la recherche', async () => {
@@ -127,7 +127,7 @@ describe('ClassroomEtudiantView', () => {
     expect(stores().calendar.fetchByGroup).toHaveBeenLastCalledWith(2)
     expect(stores().section.fetchByGroup).toHaveBeenLastCalledWith(2)
     expect(w.find('input[aria-label^="Rechercher"]').element.value).toBe('')
-    expect(sectionTitles(w)).toHaveLength(6)
+    expect(sectionTitles(w)).toHaveLength(7)
   })
 
   it('« Chargement… » dans chaque section tant que les données du groupe arrivent', async () => {

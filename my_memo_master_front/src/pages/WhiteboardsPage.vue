@@ -7,6 +7,10 @@
         Voir les archives
       </label>
     </header>
+    <p class="text-sm text-dark/70" data-testid="whiteboards-class-hint">
+      Vos tableaux personnels et ceux partagés avec vous. Les tableaux d'une classe se trouvent dans la page
+      <router-link to="/classroom" class="text-primary underline">Classe</router-link>.
+    </p>
 
     <form class="flex flex-wrap items-end gap-3 rounded-xl border-2 border-gray-500 p-4" @submit.prevent="create">
       <label class="flex min-w-60 flex-1 flex-col gap-1 text-sm font-semibold text-dark">

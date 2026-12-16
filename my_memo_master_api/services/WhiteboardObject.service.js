@@ -21,6 +21,9 @@ const REQUIRED_ACTION = {
   'object.delete': 'delete'
 }
 
+// Actions qu'un auteur peut faire sur ses propres objets dès qu'il peut créer dans leur zone
+const OWN_OBJECT_ACTIONS = ['edit_content', 'transform', 'delete']
+
 const reject = (code, message, status = 400) => new WhiteboardError(status, message, code)
 
 /**
@@ -110,7 +113,9 @@ class WhiteboardObjectService {
       if (operation.kind === 'object.delete') return { objectId: operation.objectId, duplicate: true }
       throw reject('not_found', 'Objet introuvable.', 404)
     }
-    if (!context.can(object.zoneId, action)) throw reject('forbidden', 'Action non autorisée dans cette zone.', 403)
+    if (!this._canActOn(context, userId, object, action)) {
+      throw reject('forbidden', 'Action non autorisée dans cette zone.', 403)
+    }
 
     if (operation.kind === 'object.delete') {
       this._assertBaseVersion(object, operation.baseVersion, { optional: true })
@@ -148,6 +153,25 @@ class WhiteboardObjectService {
     )
     if (updated === 0) await this._throwVersionConflict(object.id)
     return { objectId: object.id, objectVersion: object.version + 1 }
+  }
+
+  /**
+   * Droit d'agir sur un objet existant : l'action donnée par la zone, ou, pour son auteur, la possibilité de
+   * reprendre ce qu'il a lui-même tracé tant qu'il peut créer dans la zone.
+   *
+   * @param {import('./WhiteboardPolicy.service').BoardContext} context
+   * @param {number} userId
+   * @param {Object} object - instance WhiteboardObject
+   * @param {string} action
+   * @returns {boolean}
+   * @private
+   */
+  _canActOn(context, userId, object, action) {
+    if (context.can(object.zoneId, action)) return true
+    // CHOIX: l'auteur modifie, déplace et efface ses propres objets avec le seul droit de créer
+    // RAISON: un élève à qui l'on permet d'écrire doit pouvoir effacer ses erreurs, sans recevoir pour autant le
+    // droit de toucher au travail des autres (niveau « Tout modifier »)
+    return OWN_OBJECT_ACTIONS.includes(action) && object.createdBy === userId && context.can(object.zoneId, 'create')
   }
 
   /**

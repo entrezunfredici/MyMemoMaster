@@ -19,6 +19,7 @@ const SUBJECT_TYPES = ['user', 'classGroup']
  * @typedef {Object} BoardContext
  * @property {Object} board - Le tableau (instance Sequelize)
  * @property {boolean} isOwner - L'utilisateur est le propriétaire du tableau
+ * @property {boolean} canManage - Propriétaire, ou enseignant du groupe classe du tableau : tous les droits
  * @property {Map<string, Object>} zonesById - Toutes les zones du tableau (pas seulement les lisibles)
  * @property {(zoneId: string, action: string) => boolean} can - Droit effectif sur une zone
  * @property {(zoneId: string) => string[]} actionsFor - Actions effectives sur une zone (pour l'interface)
@@ -28,9 +29,11 @@ class WhiteboardPolicyService {
   /**
    * Construit le contexte d'autorisation d'un utilisateur sur un tableau.
    *
-   * Règles (voir DECISIONS.md) : le propriétaire a tous les droits ; sinon les droits d'une zone sont ceux de
-   * la règle la plus proche en remontant la chaîne des zones parentes (une zone sans règle hérite de son parent).
-   * Sans règle applicable, tout est refusé, et `read` est requis pour toute autre action.
+   * Règles (voir DECISIONS.md) : le propriétaire et les enseignants du groupe classe du tableau ont tous les
+   * droits ; un tableau de classe masqué n'existe pas pour les autres ; un élève du groupe lit un tableau
+   * visible. Au-delà, les droits d'une zone sont ceux de la règle la plus proche en remontant la chaîne des
+   * zones parentes (une zone sans règle hérite de son parent). Sans règle applicable, tout est refusé, et
+   * `read` est requis pour toute autre action.
    *
    * @param {number} boardId
    * @param {number} userId
@@ -42,17 +45,27 @@ class WhiteboardPolicyService {
     const board = await Whiteboard.findByPk(boardId)
     if (!board) throw this.notFound()
 
+    const isOwner = board.ownerId === userId
+    const groupRole = board.classGroupId ? await this.groupRole(board.classGroupId, userId) : null
+    // CHOIX: tout enseignant du groupe gère le tableau, pas seulement son créateur (décision du 2026-12-16)
+    // RAISON: les co-enseignants d'une classe préparent et animent les mêmes cours
+    const canManage = isOwner || groupRole === 'teacher'
+    const isHidden = Boolean(board.classGroupId) && !board.visibleAt
+    if (isHidden && !canManage) throw this.notFound()
+    const readsAsMember = Boolean(groupRole) && !isHidden
+
     const zones = await WhiteboardZone.findAll({ where: { whiteboardId: board.id } })
     const zonesById = new Map(zones.map((zone) => [zone.id, zone]))
-    const isOwner = board.ownerId === userId
-    const rightsByZone = isOwner ? new Map() : await this._loadRights(zonesById, userId)
+    const rightsByZone = canManage ? new Map() : await this._loadRights(zonesById, userId)
 
     const can = (zoneId, action) => {
-      if (isOwner) return true
+      if (canManage) return true
+      if (!zonesById.has(zoneId)) return false
+      if (action === 'read' && readsAsMember) return true
       let zone = zonesById.get(zoneId)
       while (zone) {
         const rights = rightsByZone.get(zone.id)
-        if (rights) return rights.has(action) && rights.has('read')
+        if (rights) return rights.has(action) && (rights.has('read') || readsAsMember)
         zone = zone.parentZoneId ? zonesById.get(zone.parentZoneId) : null
       }
       return false
@@ -60,8 +73,21 @@ class WhiteboardPolicyService {
 
     const actionsFor = (zoneId) => ACTIONS.filter((action) => can(zoneId, action))
 
-    if (!isOwner && !zones.some((zone) => can(zone.id, 'read'))) throw this.notFound()
-    return { board, isOwner, zonesById, can, actionsFor }
+    if (!canManage && !zones.some((zone) => can(zone.id, 'read'))) throw this.notFound()
+    return { board, isOwner, canManage, zonesById, can, actionsFor }
+  }
+
+  /**
+   * Rôle d'un utilisateur dans un groupe classe.
+   *
+   * @param {number} classGroupId
+   * @param {number} userId
+   * @returns {Promise<'teacher'|'student'|null>} null s'il n'en est pas membre
+   */
+  async groupRole(classGroupId, userId) {
+    const membership = await ClassGroupUsers.findOne({ where: { classGroupId, userId }, attributes: ['role'] })
+    if (!membership) return null
+    return membership.role === 'teacher' ? 'teacher' : 'student'
   }
 
   /**
@@ -94,14 +120,18 @@ class WhiteboardPolicyService {
   }
 
   /**
-   * Exige le rôle de propriétaire (gestion du tableau et de ses zones).
+   * Exige le droit de gérer le tableau, ses zones et ses droits : propriétaire ou enseignant de son groupe classe.
    *
    * @param {BoardContext} context
-   * @throws {WhiteboardError} 403 si l'utilisateur n'est pas le propriétaire
+   * @throws {WhiteboardError} 403 sinon
    */
-  assertOwner(context) {
-    if (!context.isOwner) {
-      throw new WhiteboardError(403, 'Accès refusé. Seul le propriétaire peut effectuer cette action.', 'forbidden')
+  assertManager(context) {
+    if (!context.canManage) {
+      throw new WhiteboardError(
+        403,
+        'Accès refusé. Seuls le propriétaire et les enseignants du groupe peuvent effectuer cette action.',
+        'forbidden'
+      )
     }
   }
 

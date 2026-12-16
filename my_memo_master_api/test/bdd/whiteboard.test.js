@@ -662,6 +662,47 @@ describe('droits par zone', () => {
     expect(res.body.data.map((r) => r.status)).toEqual(['applied', 'rejected', 'rejected'])
   })
 
+  test('droit de créer : l\'auteur modifie, déplace et efface ses propres objets, pas ceux des autres', async () => {
+    const board = await createBoard()
+    const zoneId = defaultZone(board).id
+    const teacherObject = uuid()
+    const ownStroke = uuid()
+    const ownText = uuid()
+    await send(board.id, [textOp(zoneId, { objectId: teacherObject })])
+    await grant(zoneId, 'user', student.userId, ['read', 'create'])
+    await send(board.id, [strokeOp(zoneId, { objectId: ownStroke }), textOp(zoneId, { objectId: ownText })], studentToken)
+
+    const res = await send(
+      board.id,
+      [
+        op('object.transform', { objectId: ownStroke, baseVersion: 1, changes: { x: 50 } }),
+        op('object.update', { objectId: ownText, baseVersion: 1, changes: { payload: { source: 'Corrigé' } } }),
+        op('object.delete', { objectId: ownStroke }),
+        op('object.transform', { objectId: teacherObject, baseVersion: 1, changes: { x: 50 } }),
+        op('object.delete', { objectId: teacherObject })
+      ],
+      studentToken
+    )
+
+    expect(res.body.data.map((r) => r.status)).toEqual(['applied', 'applied', 'applied', 'rejected', 'rejected'])
+    expect(await db.WhiteboardObject.findByPk(ownStroke)).toBeNull()
+    expect(await db.WhiteboardObject.findByPk(teacherObject)).not.toBeNull()
+  })
+
+  test('droit de créer retiré : l\'auteur ne peut plus effacer ce qu\'il avait tracé', async () => {
+    const board = await createBoard()
+    const zoneId = defaultZone(board).id
+    const ownStroke = uuid()
+    const rule = await grant(zoneId, 'user', student.userId, ['read', 'create'])
+    await send(board.id, [strokeOp(zoneId, { objectId: ownStroke })], studentToken)
+    await rule.update({ actions: ['read'] })
+
+    const res = await send(board.id, [op('object.delete', { objectId: ownStroke })], studentToken)
+
+    expect(res.body.data[0].code).toBe('forbidden')
+    expect(await db.WhiteboardObject.findByPk(ownStroke)).not.toBeNull()
+  })
+
   test('une action sans `read` est inopérante (read requis pour toute action)', async () => {
     const board = await createBoard()
     const zone = defaultZone(board)
@@ -841,5 +882,161 @@ describe('zones - actions de l\'utilisateur (myActions)', () => {
     expect(defaultZone(pupil.body.data).myActions).toEqual(['read', 'create'])
     const zones = await get(`/${board.id}/zones`, studentToken)
     expect(zones.body.data[0].myActions).toEqual(['read', 'create'])
+  })
+})
+
+describe('tableaux de groupe classe - enseignants, élèves, visibilité', () => {
+  let coTeacher
+  let coTeacherToken
+  let seconde
+
+  beforeAll(async () => {
+    const role = await db.Role.findOne()
+    coTeacher = await db.User.create({
+      name: 'co',
+      email: 'co-prof@test.fr',
+      password: 'x',
+      roleId: role.roleId,
+      hasValidatedEmail: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    })
+    coTeacherToken = makeToken(coTeacher.userId)
+    seconde = (await db.ClassGroup.create({ name: 'Seconde', createdBy: teacher.userId })).id
+    await db.ClassGroupUsers.bulkCreate([
+      { classGroupId: seconde, userId: teacher.userId, role: 'teacher' },
+      { classGroupId: seconde, userId: coTeacher.userId, role: 'teacher' },
+      { classGroupId: seconde, userId: student.userId, role: 'student' }
+    ])
+  })
+
+  const createClassBoard = async (title = 'Cours de chimie', token = teacherToken) =>
+    (await post('', { title, classGroupId: seconde }, token)).body.data
+  const showBoard = (boardId, visible = true, token = teacherToken) => patch(`/${boardId}`, { visible }, token)
+
+  test('POST / - enseignant du groupe : crée un tableau de classe, masqué par défaut', async () => {
+    const res = await post('', { title: 'Chimie', classGroupId: seconde })
+
+    expect(res.status).toBe(201)
+    expect(res.body.data).toMatchObject({ classGroupId: seconde, visibleAt: null, isOwner: true, canManage: true })
+    expect(res.body.data.zones).toHaveLength(1)
+  })
+
+  test('POST / - élève du groupe, non-membre, groupe inexistant - 403', async () => {
+    expect((await post('', { title: 'A', classGroupId: seconde }, studentToken)).status).toBe(403)
+    expect((await post('', { title: 'A', classGroupId: seconde }, strangerToken)).status).toBe(403)
+    expect((await post('', { title: 'A', classGroupId: 99999 })).status).toBe(403)
+    expect((await post('', { title: 'A', classGroupId: 'abc' })).status).toBe(400)
+  })
+
+  test('tableau masqué : introuvable et absent de la liste pour l\'élève, listé pour les enseignants', async () => {
+    const board = await createClassBoard()
+
+    expect((await get(`/${board.id}`, studentToken)).status).toBe(404)
+    expect((await get(`?classGroupId=${seconde}`, studentToken)).body.data).toHaveLength(0)
+    const forCoTeacher = await get(`?classGroupId=${seconde}`, coTeacherToken)
+    expect(forCoTeacher.body.data).toHaveLength(1)
+    expect(forCoTeacher.body.data[0]).toMatchObject({ isOwner: false, canManage: true, visibleAt: null })
+  })
+
+  test('tableau masqué : une règle de zone ne le révèle pas à l\'élève', async () => {
+    const board = await createClassBoard()
+    await grant(defaultZone(board).id, 'user', student.userId, ['read', 'create'])
+
+    expect((await get(`/${board.id}`, studentToken)).status).toBe(404)
+    expect((await get('', studentToken)).body.data).toHaveLength(0)
+  })
+
+  test('PATCH visible - un co-enseignant le rend visible : l\'élève le lit, sans pouvoir dessiner', async () => {
+    const board = await createClassBoard()
+
+    const shown = await showBoard(board.id, true, coTeacherToken)
+    expect(shown.status).toBe(200)
+    expect(shown.body.data.visibleAt).not.toBeNull()
+
+    const pupil = await get(`/${board.id}`, studentToken)
+    expect(pupil.status).toBe(200)
+    expect(pupil.body.data).toMatchObject({ isOwner: false, canManage: false })
+    expect(defaultZone(pupil.body.data).myActions).toEqual(['read'])
+    expect((await get(`?classGroupId=${seconde}`, studentToken)).body.data).toHaveLength(1)
+    const drawn = await send(board.id, [strokeOp(defaultZone(board).id)], studentToken)
+    expect(drawn.body.data[0]).toMatchObject({ status: 'rejected', code: 'forbidden' })
+  })
+
+  test('PATCH visible - true deux fois garde la date ; false le masque de nouveau', async () => {
+    const board = await createClassBoard()
+    const first = (await showBoard(board.id)).body.data.visibleAt
+    expect((await showBoard(board.id)).body.data.visibleAt).toBe(first)
+
+    expect((await showBoard(board.id, false)).body.data.visibleAt).toBeNull()
+    expect((await get(`/${board.id}`, studentToken)).status).toBe(404)
+  })
+
+  test('PATCH visible - élève 403 ; tableau personnel 400 ; valeur non booléenne 400', async () => {
+    const board = await createClassBoard()
+    await showBoard(board.id)
+    const personal = await createBoard()
+
+    expect((await showBoard(board.id, false, studentToken)).status).toBe(403)
+    expect((await showBoard(personal.id)).status).toBe(400)
+    expect((await patch(`/${board.id}`, { visible: 'oui' })).status).toBe(400)
+  })
+
+  test('co-enseignant : gère les zones, les droits, l\'archivage et dessine', async () => {
+    const board = await createClassBoard()
+    const zone = await createZone(board.id, {}, coTeacherToken)
+    expect(zone.status).toBe(201)
+    const granted = await as(request(app).put(`${BASE}/${board.id}/zones/${zone.body.data.id}/permissions`), coTeacherToken)
+      .send({ subjectType: 'classGroup', subjectId: seconde, actions: ['read', 'create'] })
+    expect(granted.status).toBe(201)
+    expect((await send(board.id, [strokeOp(zone.body.data.id)], coTeacherToken)).body.data[0].status).toBe('applied')
+    expect((await post(`/${board.id}/archive`, {}, coTeacherToken)).status).toBe(200)
+  })
+
+  test('règle de zone pour le groupe : l\'élève dessine dans la zone ouverte d\'un tableau visible', async () => {
+    const board = await createClassBoard()
+    await showBoard(board.id)
+    const exercise = (await createZone(board.id)).body.data
+    await grant(exercise.id, 'classGroup', seconde, ['read', 'create'])
+
+    const res = await send(board.id, [strokeOp(exercise.id), strokeOp(defaultZone(board).id)], studentToken)
+    expect(res.body.data.map((r) => r.status)).toEqual(['applied', 'rejected'])
+  })
+
+  test('règle sans read sur un tableau visible : le membre lit déjà, l\'action s\'applique', async () => {
+    const board = await createClassBoard()
+    await showBoard(board.id)
+    await grant(defaultZone(board).id, 'classGroup', seconde, ['create'])
+
+    expect((await send(board.id, [strokeOp(defaultZone(board).id)], studentToken)).body.data[0].status).toBe('applied')
+  })
+
+  test('GET / - liste personnelle sans les tableaux de classe ; non-membre du groupe 403', async () => {
+    await createClassBoard('De classe')
+    await createBoard('Perso')
+
+    expect((await get('')).body.data.map((b) => b.title)).toEqual(['Perso'])
+    expect((await get(`?classGroupId=${seconde}`, strangerToken)).status).toBe(403)
+    expect((await get('?classGroupId=0')).status).toBe(400)
+  })
+
+  test('POST /:id/duplicate - la copie reste dans le groupe, masquée', async () => {
+    const board = await createClassBoard()
+    await showBoard(board.id)
+
+    const copy = await post(`/${board.id}/duplicate`, {}, coTeacherToken)
+
+    expect(copy.status).toBe(201)
+    expect(copy.body.data).toMatchObject({ classGroupId: seconde, visibleAt: null, ownerId: coTeacher.userId })
+  })
+
+  test('enseignant retiré du groupe : perd la gestion des tableaux qu\'il n\'a pas créés', async () => {
+    const board = await createClassBoard()
+    await db.ClassGroupUsers.destroy({ where: { classGroupId: seconde, userId: coTeacher.userId } })
+    try {
+      expect((await get(`/${board.id}`, coTeacherToken)).status).toBe(404)
+    } finally {
+      await db.ClassGroupUsers.create({ classGroupId: seconde, userId: coTeacher.userId, role: 'teacher' })
+    }
   })
 })

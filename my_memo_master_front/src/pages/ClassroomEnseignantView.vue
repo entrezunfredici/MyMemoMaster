@@ -11,6 +11,8 @@
         <div class="space-y-4 lg:col-span-2">
           <TeacherAnalyticsPanel :group-id="currentGroup.id" :refresh-token="refreshToken" />
           <TeacherSectionsPanel :group-id="currentGroup.id" :loading="loadingData" :refresh-token="refreshToken" />
+          <!-- Tableaux blancs : l'API les réserve aux membres du groupe (un gérant non enseignant n'y a pas accès) -->
+          <ClassWhiteboardsPanel v-if="isGroupTeacher" :group-id="currentGroup.id" can-manage />
           <TeacherDeadlinesPanel :group-id="currentGroup.id" :loading="loadingData" />
         </div>
 
@@ -39,7 +41,8 @@
 // Vue « Enseignant » de la page Classe : choix du groupe, puis un panneau par fonction (analyse, sections
 // et rendus, échéances, ressources, invitations, membres) dans components/classroom/teacher/. La page ne
 // porte que la sélection du groupe, le chargement de ses données et la modale de confirmation commune
-// (fournie aux panneaux par provideConfirmAction).
+// (fournie aux panneaux par provideConfirmAction). Les tableaux blancs du groupe sont dans
+// components/classroom/ClassWhiteboardsPanel.vue, commun aux vues enseignant et étudiant.
 import { ref, computed, onMounted, watch } from 'vue'
 import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
 import TeacherGroupPicker from '@/components/classroom/teacher/TeacherGroupPicker.vue'
@@ -52,6 +55,7 @@ import TeacherResourceList from '@/components/classroom/teacher/TeacherResourceL
 import TeacherDeadlineForm from '@/components/classroom/teacher/TeacherDeadlineForm.vue'
 import TeacherInviteForm from '@/components/classroom/teacher/TeacherInviteForm.vue'
 import TeacherMembersPanel from '@/components/classroom/teacher/TeacherMembersPanel.vue'
+import ClassWhiteboardsPanel from '@/components/classroom/ClassWhiteboardsPanel.vue'
 import { useClassGroupStore } from '@/stores/classGroups'
 import { useCalendarEventStore } from '@/stores/calendarEvents'
 import { useDeadlineStore } from '@/stores/deadlines'
@@ -94,6 +98,9 @@ const groups = computed(() => {
 })
 
 const currentGroup = computed(() => classGroupStore.groups.find((g) => g.id === selectedId.value))
+const isGroupTeacher = computed(() =>
+  Boolean(currentGroup.value?.members?.some((m) => m.userId === authStore.user?.userId && m.role === 'teacher')),
+)
 
 async function selectGroup(id) {
   selectedId.value = id

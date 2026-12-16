@@ -14,7 +14,8 @@ exports.zoneParams = [
 exports.list = [
   query('search').optional().isString().trim().isLength({ max: 150 }),
   query('subjectId').optional().isInt({ min: 1 }).withMessage('subjectId doit être un entier positif.'),
-  query('archived').optional().isIn(['true', 'false']).withMessage('archived doit valoir true ou false.')
+  query('archived').optional().isIn(['true', 'false']).withMessage('archived doit valoir true ou false.'),
+  query('classGroupId').optional().isInt({ min: 1 }).withMessage('classGroupId doit être un entier positif.')
 ]
 
 exports.create = [
@@ -26,14 +27,16 @@ exports.create = [
     .withMessage('Le titre doit contenir entre 1 et 150 caractères.'),
   body('description').optional({ nullable: true }).isString().isLength({ max: 2000 }),
   body('subjectId').optional({ nullable: true }).isInt({ min: 1 }).withMessage('subjectId doit être un entier positif.'),
-  body('settings').optional().isObject().withMessage('Les réglages doivent être un objet.')
+  body('settings').optional().isObject().withMessage('Les réglages doivent être un objet.'),
+  body('classGroupId').optional({ nullable: true }).isInt({ min: 1 }).withMessage('classGroupId doit être un entier positif.')
 ]
 
 exports.update = [
   body('title').optional().isString().trim().isLength({ min: 1, max: 150 }),
   body('description').optional({ nullable: true }).isString().isLength({ max: 2000 }),
   body('subjectId').optional({ nullable: true }).isInt({ min: 1 }).withMessage('subjectId doit être un entier positif.'),
-  body('settings').optional().isObject().withMessage('Les réglages doivent être un objet.')
+  body('settings').optional().isObject().withMessage('Les réglages doivent être un objet.'),
+  body('visible').optional().isBoolean({ strict: true }).withMessage('visible doit valoir true ou false.')
 ]
 
 exports.zoneCreate = [

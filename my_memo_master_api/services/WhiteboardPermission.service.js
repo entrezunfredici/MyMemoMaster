@@ -8,7 +8,7 @@ const invalid = (message) => new WhiteboardError(400, message, 'invalid')
 
 class WhiteboardPermissionService {
   /**
-   * Liste les règles d'une zone (propriétaire uniquement).
+   * Liste les règles d'une zone (propriétaire ou enseignant du groupe).
    *
    * @param {number} boardId
    * @param {string} zoneId
@@ -18,7 +18,7 @@ class WhiteboardPermissionService {
    */
   async findAll(boardId, zoneId, userId) {
     const context = await policy.buildContext(boardId, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     this._requireZone(context, zoneId)
     return WhiteboardZonePermission.findAll({ where: { zoneId }, order: [['id', 'ASC']] })
   }
@@ -36,7 +36,7 @@ class WhiteboardPermissionService {
    */
   async grant(boardId, zoneId, userId, data) {
     const context = await policy.buildContext(boardId, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     this._assertWritable(context.board)
     this._requireZone(context, zoneId)
 
@@ -67,7 +67,7 @@ class WhiteboardPermissionService {
    */
   async revoke(boardId, zoneId, permissionId, userId) {
     const context = await policy.buildContext(boardId, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     this._assertWritable(context.board)
     this._requireZone(context, zoneId)
     const permission = await WhiteboardZonePermission.findOne({ where: { id: permissionId, zoneId } })
@@ -92,12 +92,12 @@ class WhiteboardPermissionService {
   }
 
   /**
-   * Vérifie le sujet : un utilisateur existant (autre que le propriétaire), ou un groupe classe créé par le
-   * propriétaire (on ne partage pas avec la classe d'un autre).
+   * Vérifie le sujet : un utilisateur existant (autre que le propriétaire), ou un groupe classe que l'utilisateur
+   * a créé ou dont il est enseignant (on ne partage pas avec la classe d'un autre).
    *
    * @private
    */
-  async _assertSubject(subjectType, subjectId, ownerId, boardOwnerId) {
+  async _assertSubject(subjectType, subjectId, userId, boardOwnerId) {
     if (subjectType === 'user') {
       if (subjectId === boardOwnerId) throw invalid('Le propriétaire a déjà tous les droits.')
       const user = await User.findByPk(subjectId, { attributes: ['userId'] })
@@ -105,7 +105,8 @@ class WhiteboardPermissionService {
       return
     }
     const group = await ClassGroup.findByPk(subjectId, { attributes: ['id', 'createdBy'] })
-    if (!group || group.createdBy !== ownerId) throw new WhiteboardError(404, 'Groupe classe introuvable.', 'not_found')
+    const allowed = group && (group.createdBy === userId || (await policy.groupRole(group.id, userId)) === 'teacher')
+    if (!allowed) throw new WhiteboardError(404, 'Groupe classe introuvable.', 'not_found')
   }
 
   _requireZone(context, zoneId) {

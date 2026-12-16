@@ -48,7 +48,7 @@ class WhiteboardZoneService {
   }
 
   /**
-   * Crée une zone (propriétaire uniquement). Une zone a une position, une taille et peut être imbriquée.
+   * Crée une zone (propriétaire ou enseignant du groupe). Une zone a une position, une taille et peut être imbriquée.
    *
    * @param {number} boardId
    * @param {number} userId
@@ -58,7 +58,7 @@ class WhiteboardZoneService {
    */
   async create(boardId, userId, data) {
     const context = await policy.buildContext(boardId, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     this._assertWritable(context.board)
     this._assertGeometry(data, { required: true })
 
@@ -84,7 +84,7 @@ class WhiteboardZoneService {
   }
 
   /**
-   * Modifie une zone (propriétaire uniquement). La zone par défaut ne peut qu'être renommée.
+   * Modifie une zone (propriétaire ou enseignant du groupe). La zone par défaut ne peut qu'être renommée.
    *
    * @param {number} boardId
    * @param {string} zoneId
@@ -95,7 +95,7 @@ class WhiteboardZoneService {
    */
   async update(boardId, zoneId, userId, data) {
     const context = await policy.buildContext(boardId, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     this._assertWritable(context.board)
     const zone = this._requireZone(context, zoneId)
 
@@ -136,7 +136,7 @@ class WhiteboardZoneService {
    */
   async remove(boardId, zoneId, userId) {
     const context = await policy.buildContext(boardId, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     this._assertWritable(context.board)
     const zone = this._requireZone(context, zoneId)
     if (zone.isDefault) throw invalid('La zone par défaut ne peut pas être supprimée.')

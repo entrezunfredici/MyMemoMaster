@@ -118,3 +118,70 @@ export function strokeHit(stroke, x, y, tolerance = 6) {
   }
   return false
 }
+
+/**
+ * Points absolus d'un trait (inverse de `toStrokeShape`).
+ *
+ * @param {{x: number, y: number, payload: {points: number[]}}} stroke
+ * @returns {number[]}
+ */
+export function strokeAbsolutePoints(stroke) {
+  return stroke.payload.points.map((value, i) => value + (i % 2 === 0 ? stroke.x : stroke.y))
+}
+
+/**
+ * Portion [t0, t1] (bornée à [0, 1]) du segment A→B située dans le cercle, ou null si le segment l'évite.
+ */
+function circleInterval(ax, ay, bx, by, cx, cy, radius) {
+  const dx = bx - ax
+  const dy = by - ay
+  const fx = ax - cx
+  const fy = ay - cy
+  const a = dx * dx + dy * dy
+  const c = fx * fx + fy * fy - radius * radius
+  if (a === 0) return c <= 0 ? [0, 1] : null
+  const b = 2 * (fx * dx + fy * dy)
+  const discriminant = b * b - 4 * a * c
+  if (discriminant <= 0) return null
+  const root = Math.sqrt(discriminant)
+  const t0 = Math.max(0, (-b - root) / (2 * a))
+  const t1 = Math.min(1, (-b + root) / (2 * a))
+  return t0 < t1 ? [t0, t1] : null
+}
+
+/**
+ * Gomme « qui efface » : retire d'un tracé la partie couverte par un disque. Les segments sont coupés aux bords
+ * du disque, comme le ferait une vraie gomme.
+ *
+ * @param {number[]} points - [x1, y1, …] absolus
+ * @param {number} cx - centre du disque
+ * @param {number} cy
+ * @param {number} radius
+ * @returns {{changed: boolean, pieces: number[][]}} `pieces` = morceaux restants (absolus, 2 points au moins) ;
+ *   `changed` = false si le disque ne touche pas le tracé
+ */
+export function eraseFromPoints(points, cx, cy, radius) {
+  const pieces = []
+  let current = []
+  let changed = false
+  const close = () => {
+    if (current.length >= 4) pieces.push(current)
+    current = []
+  }
+  for (let i = 0; i < points.length - 2; i += 2) {
+    const [ax, ay, bx, by] = [points[i], points[i + 1], points[i + 2], points[i + 3]]
+    const cut = circleInterval(ax, ay, bx, by, cx, cy, radius)
+    if (current.length === 0) current.push(ax, ay)
+    if (!cut) {
+      current.push(bx, by)
+      continue
+    }
+    changed = true
+    const [t0, t1] = cut
+    if (t0 > 0) current.push(ax + (bx - ax) * t0, ay + (by - ay) * t0)
+    close()
+    if (t1 < 1) current.push(ax + (bx - ax) * t1, ay + (by - ay) * t1, bx, by)
+  }
+  close()
+  return { changed, pieces: changed ? pieces : [points] }
+}

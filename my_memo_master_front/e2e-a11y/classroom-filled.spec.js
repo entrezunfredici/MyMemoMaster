@@ -4,7 +4,8 @@
  * contenus, donc le bouton « Signaler » et les textes secondaires qu'elles affichent, n'y sont jamais rendus.
  *
  * L'API est simulée : une session est injectée dans localStorage, la visite guidée est marquée vue
- * (sinon son overlay recouvre la page) et les endpoints de groupe renvoient quelques contenus.
+ * (sinon son overlay recouvre la page) et les endpoints de groupe renvoient quelques contenus (dont les
+ * tableaux blancs du groupe).
  * Toutes les règles WCAG 2.1 A/AA d'axe-core sont contrôlées, contraste inclus. Les vues d'administration
  * (Plateforme, Établissement) sont auditées avec un établissement, ses statistiques et son contenu.
  */
@@ -30,6 +31,12 @@ const RESOURCES = [
 const SECTIONS = [
   { id: 31, title: 'Chapitre 1', type: 'section', createdBy: TEACHER_ID, description: 'Introduction au cours', dueDate: '2026-12-15' },
   { id: 32, title: 'DM 1', type: 'rendu', createdBy: TEACHER_ID, description: 'Devoir maison', dueDate: '2026-12-01' },
+]
+
+// L'élève ne reçoit de l'API que les tableaux visibles ; l'enseignant voit aussi les masqués (badge de statut)
+const WHITEBOARDS = [
+  { id: 41, title: 'Optique géométrique', visibleAt: '2026-12-10T08:00:00Z', archivedAt: null, updatedAt: '2026-12-10T08:00:00Z' },
+  { id: 42, title: 'Ondes (en préparation)', visibleAt: null, archivedAt: null, updatedAt: '2026-12-11T08:00:00Z' },
 ]
 
 function sessionFor(userId, roleId) {
@@ -60,6 +67,7 @@ async function audit(page, baseURL, session, afterLoad) {
     if (path === 'class-groups') return json({ data: [GROUP] })
     if (path.endsWith('/resources')) return json({ data: RESOURCES })
     if (path.endsWith('/sections')) return json({ data: SECTIONS })
+    if (path === 'whiteboards') return json({ data: session.user.roleId === 2 ? WHITEBOARDS.slice(0, 1) : WHITEBOARDS })
     return json({ data: [] })
   })
 
@@ -82,12 +90,14 @@ async function audit(page, baseURL, session, afterLoad) {
 test('Classe, vue étudiant, état rempli - WCAG 2.1 A/AA - aucune violation', async ({ page, baseURL }) => {
   const violations = await audit(page, baseURL, sessionFor(STUDENT_ID, 2))
   await expect(page.getByRole('button', { name: /^Signaler «/ }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Optique géométrique' })).toBeVisible()
   expect(violations).toEqual([])
 })
 
 test('Classe, vue enseignant, état rempli - WCAG 2.1 A/AA - aucune violation', async ({ page, baseURL }) => {
   const violations = await audit(page, baseURL, sessionFor(TEACHER_ID, 3))
   await expect(page.getByText('Documents partagés').first()).toBeVisible()
+  await expect(page.getByText('Masqué aux élèves', { exact: true })).toBeVisible()
   expect(violations).toEqual([])
 })
 

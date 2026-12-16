@@ -3,11 +3,12 @@ const respondError = require('../helpers/whiteboard/respondError')
 
 exports.findAll = async (req, res) => {
   try {
-    const { search, subjectId, archived } = req.query
+    const { search, subjectId, archived, classGroupId } = req.query
     const data = await WhiteboardService.findAll(req.user.id, {
       search,
       subjectId: subjectId ? Number(subjectId) : undefined,
-      archived: archived === 'true'
+      archived: archived === 'true',
+      classGroupId: classGroupId ? Number(classGroupId) : undefined
     })
     res.status(200).json({ message: 'Tableaux récupérés avec succès.', data })
   } catch (error) {

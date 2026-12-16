@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { MAX_STROKE_POINTS, pointsToPath, simplifyPoints, strokeHit, toStrokeShape } from '@/helpers/whiteboardGeometry'
+import {
+  MAX_STROKE_POINTS,
+  eraseFromPoints,
+  pointsToPath,
+  simplifyPoints,
+  strokeAbsolutePoints,
+  strokeHit,
+  toStrokeShape,
+} from '@/helpers/whiteboardGeometry'
 
 describe('whiteboardGeometry', () => {
   describe('simplifyPoints', () => {
@@ -61,6 +69,44 @@ describe('whiteboardGeometry', () => {
     it('ne touche pas un trait éloigné', () => {
       expect(strokeHit(stroke, 150, 140)).toBe(false)
       expect(strokeHit(stroke, 400, 100)).toBe(false)
+    })
+  })
+
+  describe('strokeAbsolutePoints', () => {
+    it('remet les points relatifs dans le plan (inverse de toStrokeShape)', () => {
+      const { geometry, points } = toStrokeShape([10, 20, 40, 60])
+      expect(strokeAbsolutePoints({ ...geometry, payload: { points } })).toEqual([10, 20, 40, 60])
+    })
+  })
+
+  describe('eraseFromPoints', () => {
+    const line = [0, 0, 100, 0]
+    it('ne change rien si la gomme ne touche pas le tracé', () => {
+      expect(eraseFromPoints(line, 50, 30, 10)).toEqual({ changed: false, pieces: [line] })
+    })
+    it('coupe un trait en deux morceaux aux bords de la gomme', () => {
+      const { changed, pieces } = eraseFromPoints(line, 50, 0, 10)
+      expect(changed).toBe(true)
+      expect(pieces).toEqual([
+        [0, 0, 40, 0],
+        [60, 0, 100, 0],
+      ])
+    })
+    it('raccourcit un trait gommé à une extrémité', () => {
+      expect(eraseFromPoints(line, 100, 0, 10).pieces).toEqual([[0, 0, 90, 0]])
+    })
+    it('supprime un trait entièrement couvert', () => {
+      expect(eraseFromPoints([45, 0, 55, 0], 50, 0, 10)).toEqual({ changed: true, pieces: [] })
+    })
+    it('supprime un point rond sous la gomme', () => {
+      expect(eraseFromPoints([50, 0, 50, 0], 52, 0, 10)).toEqual({ changed: true, pieces: [] })
+    })
+    it('garde les sommets hors de la gomme sur un tracé à plusieurs segments', () => {
+      const { pieces } = eraseFromPoints([0, 0, 50, 0, 50, 50, 100, 50], 50, 25, 5)
+      expect(pieces).toEqual([
+        [0, 0, 50, 0, 50, 20],
+        [50, 30, 50, 50, 100, 50],
+      ])
     })
   })
 })

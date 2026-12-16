@@ -13,15 +13,20 @@ const router = express.Router()
  * @swagger
  * /whiteboards:
  *   get:
- *     summary: Lister les tableaux accessibles (propres et partagés)
+ *     summary: Lister les tableaux personnels et partagés, ou ceux d'un groupe classe
+ *     description: >
+ *       Sans classGroupId, les tableaux personnels de l'utilisateur et ceux partagés avec lui par une règle de zone.
+ *       Avec classGroupId, les tableaux du groupe (tous pour un enseignant du groupe, les visibles pour un élève).
  *     tags: [Whiteboard]
  *     parameters:
+ *       - { in: query, name: classGroupId, schema: { type: integer }, description: Tableaux de ce groupe classe }
  *       - { in: query, name: search, schema: { type: string }, description: Filtre sur le titre }
  *       - { in: query, name: subjectId, schema: { type: integer } }
  *       - { in: query, name: archived, schema: { type: boolean }, description: true pour la corbeille d'archives }
  *     responses:
  *       200: { description: Liste récupérée avec succès. }
  *       401: { description: Non authentifié. }
+ *       403: { description: Non membre du groupe classe demandé. }
  *       500: { description: Erreur serveur. }
  */
 router.get('/', authMiddleware, v.list, validate, whiteboard.findAll)
@@ -44,10 +49,12 @@ router.get('/', authMiddleware, v.list, validate, whiteboard.findAll)
  *               description: { type: string }
  *               subjectId: { type: integer }
  *               settings: { type: object, description: "background (white|dark|grid|dots), grid, snapToGrid" }
+ *               classGroupId: { type: integer, description: "Groupe classe du tableau (enseignant du groupe) ; le tableau naît masqué aux élèves" }
  *     responses:
  *       201: { description: Tableau créé avec succès. }
  *       400: { description: Données invalides. }
  *       401: { description: Non authentifié. }
+ *       403: { description: Non enseignant du groupe classe. }
  */
 router.post('/', authMiddleware, v.create, validate, whiteboard.create)
 
@@ -69,7 +76,7 @@ router.get('/:id', authMiddleware, v.boardId, validate, whiteboard.findOne)
  * @swagger
  * /whiteboards/{id}:
  *   patch:
- *     summary: Modifier les métadonnées d'un tableau (propriétaire)
+ *     summary: Modifier les métadonnées d'un tableau (propriétaire ou enseignant du groupe)
  *     tags: [Whiteboard]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
@@ -83,10 +90,11 @@ router.get('/:id', authMiddleware, v.boardId, validate, whiteboard.findOne)
  *               description: { type: string, nullable: true }
  *               subjectId: { type: integer, nullable: true }
  *               settings: { type: object }
+ *               visible: { type: boolean, description: "Tableau de groupe classe : visible (true) ou masqué (false) pour les élèves" }
  *     responses:
  *       200: { description: Tableau mis à jour avec succès. }
  *       400: { description: Données invalides. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Tableau introuvable. }
  */
 router.patch('/:id', authMiddleware, v.boardId, v.update, validate, whiteboard.update)
@@ -95,14 +103,14 @@ router.patch('/:id', authMiddleware, v.boardId, v.update, validate, whiteboard.u
  * @swagger
  * /whiteboards/{id}:
  *   delete:
- *     summary: Supprimer définitivement un tableau déjà archivé (propriétaire)
+ *     summary: Supprimer définitivement un tableau déjà archivé (propriétaire ou enseignant du groupe)
  *     tags: [Whiteboard]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     responses:
  *       200: { description: Tableau supprimé avec succès. }
  *       400: { description: Le tableau n'est pas archivé. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Tableau introuvable. }
  */
 router.delete('/:id', authMiddleware, v.boardId, validate, whiteboard.delete)
@@ -117,7 +125,7 @@ router.delete('/:id', authMiddleware, v.boardId, validate, whiteboard.delete)
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     responses:
  *       200: { description: Tableau archivé avec succès. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Tableau introuvable. }
  */
 router.post('/:id/archive', authMiddleware, v.boardId, validate, whiteboard.archive)
@@ -126,13 +134,13 @@ router.post('/:id/archive', authMiddleware, v.boardId, validate, whiteboard.arch
  * @swagger
  * /whiteboards/{id}/restore:
  *   post:
- *     summary: Restaurer un tableau archivé (propriétaire)
+ *     summary: Restaurer un tableau archivé (propriétaire ou enseignant du groupe)
  *     tags: [Whiteboard]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     responses:
  *       200: { description: Tableau restauré avec succès. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Tableau introuvable. }
  */
 router.post('/:id/restore', authMiddleware, v.boardId, validate, whiteboard.restore)
@@ -147,7 +155,7 @@ router.post('/:id/restore', authMiddleware, v.boardId, validate, whiteboard.rest
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *     responses:
  *       201: { description: Tableau dupliqué avec succès. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Tableau introuvable. }
  */
 router.post('/:id/duplicate', authMiddleware, v.boardId, validate, whiteboard.duplicate)
@@ -170,7 +178,7 @@ router.get('/:id/zones', authMiddleware, v.boardId, validate, whiteboardZone.fin
  * @swagger
  * /whiteboards/{id}/zones:
  *   post:
- *     summary: Créer une zone, éventuellement imbriquée (propriétaire)
+ *     summary: Créer une zone, éventuellement imbriquée (propriétaire ou enseignant du groupe)
  *     tags: [Whiteboard]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
@@ -192,7 +200,7 @@ router.get('/:id/zones', authMiddleware, v.boardId, validate, whiteboardZone.fin
  *     responses:
  *       201: { description: Zone créée avec succès. }
  *       400: { description: Données invalides (géométrie, parent, profondeur). }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       409: { description: Tableau archivé. }
  */
 router.post('/:id/zones', authMiddleware, v.boardId, v.zoneCreate, validate, whiteboardZone.create)
@@ -223,7 +231,7 @@ router.post('/:id/zones', authMiddleware, v.boardId, v.zoneCreate, validate, whi
  *     responses:
  *       200: { description: Zone mise à jour avec succès. }
  *       400: { description: Données invalides (cycle, profondeur, zone par défaut). }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Zone introuvable. }
  *       409: { description: Version périmée ou tableau archivé. }
  */
@@ -233,7 +241,7 @@ router.patch('/:id/zones/:zoneId', authMiddleware, v.zoneParams, v.zoneUpdate, v
  * @swagger
  * /whiteboards/{id}/zones/{zoneId}:
  *   delete:
- *     summary: Supprimer une zone, ses zones filles et leur contenu (propriétaire)
+ *     summary: Supprimer une zone, ses zones filles et leur contenu (propriétaire ou enseignant du groupe)
  *     tags: [Whiteboard]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
@@ -241,7 +249,7 @@ router.patch('/:id/zones/:zoneId', authMiddleware, v.zoneParams, v.zoneUpdate, v
  *     responses:
  *       200: { description: Zone supprimée avec succès. }
  *       400: { description: La zone par défaut ne peut pas être supprimée. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Zone introuvable. }
  */
 router.delete('/:id/zones/:zoneId', authMiddleware, v.zoneParams, validate, whiteboardZone.delete)
@@ -250,14 +258,14 @@ router.delete('/:id/zones/:zoneId', authMiddleware, v.zoneParams, validate, whit
  * @swagger
  * /whiteboards/{id}/zones/{zoneId}/permissions:
  *   get:
- *     summary: Lister les droits accordés sur une zone (propriétaire)
+ *     summary: Lister les droits accordés sur une zone (propriétaire ou enseignant du groupe)
  *     tags: [Whiteboard]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
  *       - { in: path, name: zoneId, required: true, schema: { type: string, format: uuid } }
  *     responses:
  *       200: { description: Droits récupérés avec succès. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Tableau ou zone introuvable. }
  */
 router.get('/:id/zones/:zoneId/permissions', authMiddleware, v.zoneParams, validate, whiteboardPermission.findAll)
@@ -266,7 +274,7 @@ router.get('/:id/zones/:zoneId/permissions', authMiddleware, v.zoneParams, valid
  * @swagger
  * /whiteboards/{id}/zones/{zoneId}/permissions:
  *   put:
- *     summary: Accorder ou remplacer les droits d'un utilisateur ou d'une classe sur une zone (propriétaire)
+ *     summary: Accorder ou remplacer les droits d'un utilisateur ou d'une classe sur une zone (propriétaire ou enseignant du groupe)
  *     description: Une règle par (zone, sujet). Les zones filles héritent de la règle tant qu'elles n'ont pas la leur. L'action read est obligatoire.
  *     tags: [Whiteboard]
  *     parameters:
@@ -289,7 +297,7 @@ router.get('/:id/zones/:zoneId/permissions', authMiddleware, v.zoneParams, valid
  *       200: { description: Règle existante remplacée. }
  *       201: { description: Règle créée. }
  *       400: { description: Actions ou sujet invalides. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Tableau, zone ou sujet introuvable. }
  *       409: { description: Tableau archivé. }
  */
@@ -299,7 +307,7 @@ router.put('/:id/zones/:zoneId/permissions', authMiddleware, v.zoneParams, v.per
  * @swagger
  * /whiteboards/{id}/zones/{zoneId}/permissions/{permissionId}:
  *   delete:
- *     summary: Retirer un droit accordé sur une zone (propriétaire)
+ *     summary: Retirer un droit accordé sur une zone (propriétaire ou enseignant du groupe)
  *     tags: [Whiteboard]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer } }
@@ -307,7 +315,7 @@ router.put('/:id/zones/:zoneId/permissions', authMiddleware, v.zoneParams, v.per
  *       - { in: path, name: permissionId, required: true, schema: { type: integer } }
  *     responses:
  *       200: { description: Droit retiré avec succès. }
- *       403: { description: Réservé au propriétaire. }
+ *       403: { description: Réservé au propriétaire et aux enseignants du groupe. }
  *       404: { description: Droit introuvable. }
  *       409: { description: Tableau archivé. }
  */

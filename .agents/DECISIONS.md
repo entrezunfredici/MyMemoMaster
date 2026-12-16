@@ -6115,3 +6115,83 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 
 **Conséquences** : deux nouvelles dépendances (`@capacitor/browser`, `@capacitor/app`, MIT). Les adresses `.../google/app` et `.../microsoft/app` doivent être déclarées chez Google et Microsoft. `assetlinks.json` doit contenir l'empreinte de la clé de signature Google Play ; changer de clé de signature casse le retour. Si la vérification de l'App Link échoue, le retour s'ouvre dans Chrome, où la page `/oauth/callback/:provider/app` explique de revenir dans l'application.
 
+---
+
+## [2026-12-16] Whiteboard : tableaux de groupe classe (enseignants gestionnaires, élèves lecteurs, statut masqué / visible)
+
+**Contexte** : les tableaux n'avaient qu'un propriétaire ; un élève n'y accédait que si l'enseignant lui accordait un droit, zone par zone, depuis une page dédiée. L'utilisateur veut les tableaux dans la page Classe : chaque groupe a ses tableaux, avec une vue enseignant (création) et une vue étudiant (consultation). Il a tranché : tableaux personnels **conservés** à côté ; **tous les enseignants du groupe** modifient ses tableaux ; un statut **masqué / visible** pour préparer un tableau avant le cours.
+
+**Décision** :
+- `Whiteboard.classGroupId` (facultatif, nul = tableau personnel) et `Whiteboard.visibleAt` (nul = masqué). Un tableau de classe **naît masqué** ; `PATCH /whiteboards/:id { visible }` le montre ou le masque (la date d'origine est gardée si on le montre deux fois). Le champ `visible` est refusé (400) sur un tableau personnel.
+- Droits (`WhiteboardPolicy.buildContext`) : `canManage` = propriétaire **ou** enseignant du groupe (`ClassGroupUsers.role = 'teacher'`). Il donne tous les droits sur le contenu, les zones, les droits de zone, l'archivage et la suppression (`assertOwner` devient `assertManager`). Un membre du groupe a `read` implicite sur toutes les zones d'un tableau **visible**. Les règles de zone s'ajoutent (par exemple `create` sur une zone d'exercice), et pour un membre une règle n'a plus besoin de contenir `read`. Un tableau masqué répond 404 à tout non-gestionnaire, **même avec une règle de zone** : masqué veut dire invisible.
+- Listes : `GET /whiteboards?classGroupId=` donne les tableaux du groupe (403 hors du groupe). Sans paramètre, on reçoit ses tableaux personnels et ceux partagés par une règle, sauf les tableaux de classe masqués.
+- Partage de zone avec un groupe classe : autorisé pour un groupe que l'utilisateur a créé **ou** dont il est enseignant (avant : créé par le propriétaire seulement).
+- Suppression du groupe : `classGroupId` passe à nul (`SET NULL`). Le cours redevient un tableau personnel de son propriétaire au lieu de disparaître (même logique que `ownerId`).
+- Front : un seul composant `components/classroom/ClassWhiteboardsPanel.vue` (prop `canManage`) dans les vues enseignant et étudiant. L'éditeur reste la page plein écran `/whiteboards/:id`, avec un retour vers la page Classe. « Tableaux blancs » (menu) ne liste plus que les tableaux personnels et partagés.
+
+**Alternatives écartées** :
+- `classGroupId` obligatoire (plus de tableaux personnels) : écarté par l'utilisateur.
+- Gestion réservée au créateur du tableau : écarté par l'utilisateur, les co-enseignants préparent les mêmes cours.
+- Accorder l'accès des élèves par une règle `classGroup` créée automatiquement sur la zone par défaut : deux sources de vérité (règle et appartenance au groupe), et masquer exigerait de supprimer ou recréer la règle.
+- Route imbriquée `GET /class-groups/:id/whiteboards` : un paramètre sur la liste existante suffit et garde tout le module dans `Whiteboard.routes.js`.
+- Booléen `isVisible` : la date sert aussi à afficher depuis quand le tableau est visible, pour le même coût.
+- Afficher l'éditeur dans un panneau de la page Classe : le canevas a besoin de toute la place.
+
+**Conséquences** : être retiré du groupe fait perdre l'accès aux tableaux du groupe (sauf ceux dont on est propriétaire). Un administrateur ou gérant d'établissement qui n'est pas enseignant du groupe n'a aucun accès à ses tableaux, conformément au cahier des charges (pas d'accès automatique au contenu). Une interface publique change : `findAll` ne renvoie plus dans la liste personnelle les tableaux de classe dont on est propriétaire, et toutes les réponses de tableau portent `canManage`.
+
+---
+
+## [2026-12-16] Whiteboard : droits de la classe présentés en niveaux, pas en cases d'actions
+
+**Contexte** : l'API accorde à un groupe classe une liste d'actions par zone (`read, create, edit_content, transform, delete`) ; l'enseignant a besoin de dire simplement « la classe peut écrire ici ».
+
+**Décision** :
+- Écran « Droits de la classe » dans l'éditeur (modale), réservé aux gestionnaires d'un tableau de groupe. Il ne lit et n'écrit que la règle `classGroup` du groupe du tableau ; les autres règles ne sont pas touchées.
+- Trois niveaux (`helpers/whiteboardClassRights.js`) : *Consulter seulement* (`read`), *Ajouter des traits* (`read, create`), *Tout modifier* (toutes les actions). Pour une zone imbriquée, s'y ajoute *Comme la zone parente* (aucune règle, héritage).
+- Sur une zone racine, *Consulter seulement* **retire** la règle au lieu d'enregistrer `['read']` : les membres lisent déjà tout tableau visible. Sur une zone imbriquée, elle enregistre `['read']` pour primer sur une parente ouverte en écriture.
+- Une combinaison d'actions qui ne correspond à aucun niveau s'affiche « Réglage personnalisé » (option désactivée) : elle n'est pas écrasée tant que l'enseignant ne choisit pas un autre niveau.
+- Enregistrement immédiat à chaque choix, retour au niveau précédent en cas d'échec.
+
+**Alternative écartée** : une case par action, qui expose `transform` et `edit_content`, des notions d'API, et permet des combinaisons inutiles. Un bouton « Enregistrer » global : plus de clics, et un état « non enregistré » à gérer.
+
+**Conséquences** : *Ajouter des traits* ne permet pas à l'élève d'effacer ses propres traits (`delete` vaut pour tous les objets de la zone ; l'API ne distingue pas l'auteur). Un niveau « modifier seulement son travail » demanderait une règle côté API. *(Levé le 2026-12-16 : l'auteur reprend ses propres objets, voir l'entrée « droits de l'auteur ».)*
+
+---
+
+## [2026-12-16] Whiteboard (front) : zones tracées au pointeur, contenu immobile quand la zone bouge
+
+**Contexte** : l'API gère les zones (création, géométrie, reparentage, version) depuis WB 0.1. L'interface ne savait que les afficher.
+
+**Décision** :
+- Outil « Zones » réservé au gestionnaire du tableau. Les zones ont leur propre couche Konva, **sous** les traits, qui n'écoute le pointeur qu'avec cet outil. Les traits restent `listening: false`, ce qui préserve les performances.
+- Création : rectangle tracé, nom automatique (« Zone N »), parente = zone encadrée la plus profonde qui le contient **entièrement** ; la zone par défaut n'est jamais parente. Déplacement et redimensionnement par `Konva.Transformer`, sans rotation. L'échelle appliquée par le Transformer est reportée sur la taille du cadre, et la parente est recalculée (`parentZoneId` n'est envoyé que s'il change). `baseVersion` est envoyé à chaque modification ; un conflit (409) recharge les zones.
+- Chaque changement de zone est **une requête** (pas la file d'opérations des objets) : c'est rare, et le serveur doit valider avant que l'on dessine dedans. Mise à jour optimiste, retour en arrière si refus.
+- **Déplacer une zone ne déplace pas son contenu.** Les objets gardent leurs coordonnées et leur zone d'appartenance. Cas d'usage visé : l'enseignant écrit un énoncé, puis encadre une zone de réponse à côté ; l'énoncé reste dans la zone par défaut, non modifiable par les élèves.
+- Renommage et suppression passent par l'écran « Zones du tableau », qui sert aussi d'accès au clavier (l'outil se manie au pointeur).
+
+**Alternatives écartées** :
+- Déplacer aussi les objets et les zones filles : une opération `object.transform` par objet et un `PATCH` par zone fille, sans transaction côté API (déplacement à moitié appliqué en cas d'échec). À reprendre avec une route de déplacement groupé si le besoin apparaît.
+- Demander le nom dans une fenêtre à chaque tracé : interrompt le geste ; le renommage reste à un clic.
+- `vue-konva` : non retenu (voir DECISIONS 2026-12-14).
+
+**Conséquences** : après le déplacement d'une zone, ses traits peuvent se retrouver hors du cadre tout en lui appartenant (droits inchangés). Les poignées (10 px) sont petites sur un écran tactile.
+
+---
+
+## [2026-12-16] Whiteboard : droits de l'auteur sur ses objets, gomme qui efface, déplacement d'un élément
+
+**Contexte** : l'utilisateur veut qu'un élève qui a le droit d'écrire puisse effacer ce qu'il a écrit, que le stylo soit masqué sans ce droit, deux modes de gomme et le déplacement d'un élément.
+
+**Décision** :
+- **API** (`WhiteboardObject.service._canActOn`) : en plus des actions données par la zone, l'auteur d'un objet (`createdBy`) peut `edit_content`, `transform` et `delete` dessus tant qu'il a `create` dans sa zone. Le front applique la même règle (`useWhiteboardBoard.canOnObject`) pour proposer ou non l'action ; le serveur reste juge.
+- **Gomme « Effacer »** : le trait touché est supprimé et remplacé par ses morceaux restants (nouveaux objets, même zone, style et `zIndex`), coupés exactement aux bords du disque de la gomme. Il faut donc `delete` (ou être l'auteur) et `create`. Les morceaux appartiennent à celui qui gomme, comme côté serveur. Une création encore en file est annulée au lieu d'envoyer création puis suppression : pendant un geste, la gomme recoupe sans cesse ses propres morceaux.
+- **Déplacement** : `object.transform` sur `x, y` seulement (les points d'un trait sont relatifs à sa boîte). La version locale avance dès la mise en file, pour enchaîner plusieurs déplacements sans faux conflit. Un élément ne peut pas passer de sa zone à une autre.
+- **Lecture seule** : outils d'écriture masqués (et non grisés), outil Naviguer choisi une fois le tableau chargé.
+
+**Alternatives écartées** :
+- Gomme pixel (calque de masquage ou `globalCompositeOperation: destination-out`) : rapide à afficher, mais le trait resterait entier en base ; l'effacement ne serait ni partagé correctement, ni réversible proprement, et un élève « effacerait » visuellement le travail des autres sans droit.
+- Nouveau niveau de droit « modifier son propre travail » dans « Droits de la classe » : un élève qui peut écrire doit pouvoir corriger ses erreurs dans tous les cas ; un niveau de plus compliquerait l'écran sans cas d'usage où on le refuserait.
+- Faire suivre la zone d'appartenance à l'élément déplacé : `zoneId` n'est pas modifiable par `object.transform`, et changer de zone revient à changer de droits.
+
+**Conséquences** : un élève avec *Ajouter des traits* reprend ses traits mais ne touche pas à ceux des autres. Retirer `create` lui retire aussi la main sur ses anciens traits. Effacer le milieu d'un trait donne deux objets : l'historique (à venir) verra une suppression et deux créations. La règle « un élément reste dans sa zone » n'est contrôlée que par le front.
+

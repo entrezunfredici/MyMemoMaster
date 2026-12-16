@@ -44,28 +44,63 @@ function sanitizeSettings(settings) {
   return clean
 }
 
+/**
+ * Forme publique d'un tableau, avec les droits de l'utilisateur qui le demande.
+ *
+ * @param {Object} board - instance Sequelize
+ * @param {{isOwner: boolean, canManage: boolean}} rights
+ * @returns {Object}
+ */
+function present(board, { isOwner, canManage }) {
+  return { ...board.toJSON(), isOwner, canManage }
+}
+
 class WhiteboardService {
   /**
-   * Liste les tableaux accessibles : ceux dont l'utilisateur est propriétaire, plus ceux où une règle de zone
-   * (directe ou via un de ses groupes classe) lui donne la lecture.
+   * Liste des tableaux.
+   *
+   * Sans `classGroupId` : les tableaux personnels de l'utilisateur, plus ceux où une règle de zone (directe ou
+   * via un de ses groupes classe) lui donne la lecture. Avec `classGroupId` : les tableaux de ce groupe, tous pour
+   * un enseignant du groupe, seulement les visibles pour un élève.
    *
    * @param {number} userId
-   * @param {{search?: string, subjectId?: number, archived?: boolean}} [filters]
+   * @param {{search?: string, subjectId?: number, archived?: boolean, classGroupId?: number}} [filters]
    * @returns {Promise<Object[]>} tableaux, du plus récemment modifié au plus ancien (200 au plus)
+   * @throws {WhiteboardError} 403 si l'utilisateur n'est pas membre du groupe demandé
    */
-  async findAll(userId, { search, subjectId, archived = false } = {}) {
-    const sharedIds = await this._sharedBoardIds(userId)
-    const where = {
-      [Op.and]: [
-        { [Op.or]: [{ ownerId: userId }, ...(sharedIds.length ? [{ id: { [Op.in]: sharedIds } }] : [])] },
-        archived ? { archivedAt: { [Op.ne]: null } } : { archivedAt: null }
-      ]
+  async findAll(userId, { search, subjectId, archived = false, classGroupId } = {}) {
+    const conditions = [archived ? { archivedAt: { [Op.ne]: null } } : { archivedAt: null }]
+    let groupRole = null
+    if (classGroupId) {
+      groupRole = await policy.groupRole(classGroupId, userId)
+      if (!groupRole) throw new WhiteboardError(403, "Vous n'êtes pas membre de ce groupe classe.", 'forbidden')
+      conditions.push({ classGroupId })
+      if (groupRole !== 'teacher') conditions.push({ visibleAt: { [Op.ne]: null } })
+    } else {
+      // CHOIX: un tableau de classe partagé par une règle reste listé ici, sauf s'il est masqué
+      // RAISON: la règle vise une personne précise (élève d'un autre groupe, collègue) qui n'a pas d'autre accès
+      const sharedIds = await this._sharedBoardIds(userId)
+      conditions.push({
+        [Op.or]: [
+          { ownerId: userId, classGroupId: null },
+          ...(sharedIds.length
+            ? [{ id: { [Op.in]: sharedIds }, [Op.or]: [{ classGroupId: null }, { visibleAt: { [Op.ne]: null } }] }]
+            : [])
+        ]
+      })
     }
-    if (search) where[Op.and].push({ title: { [Op.like]: `%${search}%` } })
-    if (subjectId) where[Op.and].push({ subjectId })
+    if (search) conditions.push({ title: { [Op.like]: `%${search}%` } })
+    if (subjectId) conditions.push({ subjectId })
 
-    const boards = await Whiteboard.findAll({ where, order: [['updatedAt', 'DESC']], limit: MAX_LIST })
-    return boards.map((board) => ({ ...board.toJSON(), isOwner: board.ownerId === userId }))
+    const boards = await Whiteboard.findAll({
+      where: { [Op.and]: conditions },
+      order: [['updatedAt', 'DESC']],
+      limit: MAX_LIST
+    })
+    return boards.map((board) => {
+      const isOwner = board.ownerId === userId
+      return present(board, { isOwner, canManage: isOwner || groupRole === 'teacher' })
+    })
   }
 
   /**
@@ -105,23 +140,28 @@ class WhiteboardService {
       .filter((zone) => context.can(zone.id, 'read'))
       .sort((a, b) => a.zIndex - b.zIndex)
     return {
-      ...context.board.toJSON(),
-      isOwner: context.isOwner,
+      ...present(context.board, context),
       zones: zones.map((zone) => ({ ...zone.toJSON(), myActions: context.actionsFor(zone.id) }))
     }
   }
 
   /**
-   * Crée un tableau et sa zone par défaut (illimitée), dans une même transaction.
+   * Crée un tableau et sa zone par défaut (illimitée), dans une même transaction. Avec `classGroupId`, le tableau
+   * appartient au groupe et naît masqué aux élèves.
    *
    * @param {number} userId
-   * @param {{title: string, description?: string, subjectId?: number, settings?: Object}} data
+   * @param {{title: string, description?: string, subjectId?: number, settings?: Object, classGroupId?: number}} data
    * @returns {Promise<Object>} le tableau créé avec sa zone par défaut
-   * @throws {WhiteboardError} 400 si la matière n'existe pas ou les réglages sont invalides
+   * @throws {WhiteboardError} 400 si la matière n'existe pas ou les réglages sont invalides ;
+   *   403 si l'utilisateur n'est pas enseignant du groupe
    */
   async create(userId, data) {
     const settings = data.settings === undefined ? {} : sanitizeSettings(data.settings)
     await this._assertSubjectExists(data.subjectId)
+    const classGroupId = data.classGroupId ?? null
+    if (classGroupId && (await policy.groupRole(classGroupId, userId)) !== 'teacher') {
+      throw new WhiteboardError(403, 'Seuls les enseignants du groupe peuvent y créer un tableau.', 'forbidden')
+    }
 
     return instance.transaction(async (transaction) => {
       const board = await Whiteboard.create(
@@ -130,6 +170,10 @@ class WhiteboardService {
           title: data.title,
           description: data.description ?? null,
           subjectId: data.subjectId ?? null,
+          // CHOIX: un tableau de classe naît masqué (visibleAt nul) plutôt que visible
+          // RAISON: l'enseignant le prépare avant le cours, puis le montre (décision du 2026-12-16)
+          classGroupId,
+          visibleAt: null,
           settings
         },
         { transaction }
@@ -143,22 +187,23 @@ class WhiteboardService {
       // Relecture : après un create, Sequelize n'expose pas les colonnes nulles non renseignées (x, width…)
       const zone = await WhiteboardZone.findByPk(created.id, { transaction })
       await board.reload({ transaction })
-      return { ...board.toJSON(), isOwner: true, zones: [zone] }
+      return { ...present(board, { isOwner: true, canManage: true }), zones: [zone] }
     })
   }
 
   /**
-   * Met à jour les métadonnées d'un tableau (propriétaire uniquement).
+   * Met à jour les métadonnées d'un tableau (propriétaire ou enseignant du groupe). `visible` montre ou masque
+   * un tableau de classe à ses élèves.
    *
    * @param {number} id
    * @param {number} userId
-   * @param {{title?: string, description?: string|null, subjectId?: number|null, settings?: Object}} data
+   * @param {{title?: string, description?: string|null, subjectId?: number|null, settings?: Object, visible?: boolean}} data
    * @returns {Promise<Object>}
-   * @throws {WhiteboardError} 404 / 403 / 400
+   * @throws {WhiteboardError} 404 / 403 / 400 (dont `visible` sur un tableau personnel)
    */
   async update(id, userId, data) {
     const context = await policy.buildContext(id, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     const changes = {}
     if (data.title !== undefined) changes.title = data.title
     if (data.description !== undefined) changes.description = data.description
@@ -169,8 +214,15 @@ class WhiteboardService {
     if (data.settings !== undefined) {
       changes.settings = { ...context.board.settings, ...sanitizeSettings(data.settings) }
     }
+    if (data.visible !== undefined) {
+      if (!context.board.classGroupId) {
+        throw new WhiteboardError(400, "Seul un tableau de groupe classe peut être masqué ou rendu visible.", 'invalid')
+      }
+      if (!data.visible) changes.visibleAt = null
+      else if (!context.board.visibleAt) changes.visibleAt = new Date()
+    }
     await context.board.update(changes)
-    return { ...context.board.toJSON(), isOwner: true }
+    return present(context.board, context)
   }
 
   /**
@@ -182,9 +234,9 @@ class WhiteboardService {
    */
   async archive(id, userId) {
     const context = await policy.buildContext(id, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     if (!context.board.archivedAt) await context.board.update({ archivedAt: new Date() })
-    return { ...context.board.toJSON(), isOwner: true }
+    return present(context.board, context)
   }
 
   /**
@@ -196,9 +248,9 @@ class WhiteboardService {
    */
   async restore(id, userId) {
     const context = await policy.buildContext(id, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     if (context.board.archivedAt) await context.board.update({ archivedAt: null })
-    return { ...context.board.toJSON(), isOwner: true }
+    return present(context.board, context)
   }
 
   /**
@@ -210,7 +262,7 @@ class WhiteboardService {
    */
   async remove(id, userId) {
     const context = await policy.buildContext(id, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     // CHOIX: suppression définitive uniquement depuis l'archive
     // RAISON: l'archivage est le filet de sécurité contre la perte d'un cours (CDC §3.1) ; supprimer exige un second geste
     if (!context.board.archivedAt) {
@@ -221,7 +273,8 @@ class WhiteboardService {
 
   /**
    * Duplique un tableau : zones et objets reçoivent de nouveaux identifiants. Les règles de partage ne sont pas
-   * copiées (CDC §3.3), l'auteur des copies est l'utilisateur qui duplique.
+   * copiées (CDC §3.3), l'auteur des copies est l'utilisateur qui duplique. La copie d'un tableau de classe
+   * reste dans le groupe, masquée.
    *
    * @param {number} id
    * @param {number} userId
@@ -230,7 +283,7 @@ class WhiteboardService {
    */
   async duplicate(id, userId) {
     const context = await policy.buildContext(id, userId)
-    policy.assertOwner(context)
+    policy.assertManager(context)
     const source = context.board
 
     return instance.transaction(async (transaction) => {
@@ -240,6 +293,8 @@ class WhiteboardService {
           title: `Copie de ${source.title}`.slice(0, 150),
           description: source.description,
           subjectId: source.subjectId,
+          classGroupId: source.classGroupId,
+          visibleAt: null,
           settings: source.settings
         },
         { transaction }
@@ -297,7 +352,7 @@ class WhiteboardService {
       await WhiteboardObject.bulkCreate(objects.filter((o) => !o.parentObjectId).map(toRow), { transaction })
       await WhiteboardObject.bulkCreate(objects.filter((o) => o.parentObjectId).map(toRow), { transaction })
 
-      return { ...copy.toJSON(), isOwner: true }
+      return present(copy, { isOwner: true, canManage: true })
     })
   }
 

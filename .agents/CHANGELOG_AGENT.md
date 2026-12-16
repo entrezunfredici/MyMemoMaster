@@ -76,7 +76,7 @@
 | ESLint / Prettier (front + back) | Stable — lint vert après revue M-03 (formatDate supprimée, globalThis→window, Reminder.controller normalisé) | 2026-06-14 |
 | Variables d'environnement (.env) | Stable — .env.example racine + serveur + traefik complets, incohérence SMTP corrigée | 2026-06-13 |
 | Envoi d'emails (`helpers/sendEmail.js`) | Stable — [ADD] 2026-10-31 : basculement automatique entre plusieurs providers SMTP (`SMTP_PROVIDERS`), disjoncteur, timeouts ; compatible avec l'ancienne config `SMTP_*` seule. **Non déployé** : prod et preprod n'ont pas `SMTP_PROVIDERS`, donc rien ne change tant que le chart et les secrets ne sont pas mis à jour | 2026-10-31 |
-| Whiteboard (WB 0.1 — back) | **En cours** — [ADD] 2026-12-13 : API tableaux / zones imbriquées avec droits / objets (traits, texte, note, forme, carte mentale) par opérations versionnées, 4 tables (`Whiteboard`, `WhiteboardZone`, `WhiteboardObject`, `WhiteboardZonePermission`) ; front sur la branche `dev_front_whiteboard` (pas commencé) ; partage (routes d'octroi des droits), temps réel, médias, historique : à venir (WB 0.3 / 1.0 / 1.2) | 2026-12-13 |
+| Whiteboard (WB 0.1 — back + front) | **En cours** — [ADD] 2026-12-13 : API tableaux / zones imbriquées avec droits / objets (traits, texte, note, forme, carte mentale) par opérations versionnées, 4 tables (`Whiteboard`, `WhiteboardZone`, `WhiteboardObject`, `WhiteboardZonePermission`) ; octroi des droits par zone (WB 0.3) ; front F0.1 (liste, dessin au stylo, Konva) sur `dev_front_whiteboard` ; [ADD] 2026-12-16 : tableaux de **groupe classe** (gérés par tous les enseignants du groupe, lus par les élèves, masqués/visibles) dans la page Classe, tableaux **personnels** conservés dans « Tableaux blancs » ; écran « Droits de la classe » dans l'éditeur (écriture par zone) ; outil Zones (tracer, déplacer, redimensionner, supprimer) et écran « Zones du tableau » ; outil Sélection (déplacer un trait), gomme à deux modes (supprimer le trait / effacer), l'auteur reprend ses propres traits avec le seul droit d'écrire, outils d'écriture masqués en lecture seule ; temps réel, médias, historique : à venir (WB 1.0 / 1.2) | 2026-12-16 |
 | Planning (charge + priorisation) | Stable — [ADD] 2026-12-09 : confirmation de plan en lot (`POST /planning/confirm`, aperçu signé `planId`, tout ou rien, idempotente, revalidée, table `PlanConfirmation`) ; [IMP] 2026-12-09 : fuseau de l'étudiant (celui de la gamification) pour le calcul des jours, `dueTime` des échéances exploitée et examens multiples par matière, paramètre `timeZone` de `/planning/proposals` ; GET /planning/load + GET /planning/priorities ; [IMP] 2026-11-30 : cartes dues triées par urgence d’examen ; [ADD] 2026-11-30 : disponibilités et proposition de séances ; [ADD] 2026-12-02 : vacances (plannings officiels A/B/C synchronisés + plannings privés d'établissement, cours et examens récurrents non générés en vacances) | 2026-12-02 |
 | Middlewares (Auth, errorHandler, sanitize, validate) | Stable — 2026-07-06 : requireRole loggue les refus (F-M8), errorHandler anti log-injection (F-M7), uploads magic bytes via helpers/fileSignature (A08-M2) ; [REF] 2026-09-06 : la limite de taille (10 Mo, codée en dur) de `middlewares/upload.middleware.js` (`/storage/upload`, sous-jacent aux ressources de classe) devient configurable via `MAX_UPLOAD_SIZE_MB` (défaut 20 Mo, `helpers/uploadConfig.js`) — voir entrée dédiée | 2026-09-06 |
 | Tests intégration API (Supertest) | Stable — M-05.08 : 724 tests total (+8 : POST /refresh-token + POST /logout) | 2026-06-16 |
@@ -14802,4 +14802,99 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 3. Déployer API + front (le fichier doit répondre sur `https://app.my-memo-master.com/.well-known/assetlinks.json`), puis publier une nouvelle version Android (`versionCode` à incrémenter, `npm run build:mobile:prod`).
 
 **Dette** : pas de PKCE (le code reste protégé par l'App Link vérifié et le `state`) ; si l'App Link n'est pas vérifié, le retour s'ouvre dans Chrome et la page explique de revenir dans l'application, sans autre solution de repli.
+
+---
+
+## 2026-12-16 — [ADD] Whiteboard : tableaux de groupe classe dans la page Classe (back + front, `dev_front_whiteboard`)
+
+**Demande** : intégrer les tableaux à l'interface des groupes classes. Chaque groupe a ses tableaux, avec une vue enseignant (création) et une vue étudiant (consultation). Choix de l'utilisateur : garder **aussi** les tableaux personnels ; les **co-enseignants** modifient les tableaux du groupe ; un statut **masqué / visible** pour préparer un tableau avant le cours. Détail : `DECISIONS.md` du 2026-12-16.
+
+**API — créé** : `migrations/20261216000001-add-classgroup-to-whiteboard.js` (`Whiteboard.classGroupId`, clé étrangère `ClassGroup` en `SET NULL`, index ; `Whiteboard.visibleAt`).
+**API — modifiés** : `models/Whiteboard.model.js` ; `services/WhiteboardPolicy.service.js` (`canManage` = propriétaire ou enseignant du groupe, `groupRole()`, lecture implicite des membres sur un tableau visible, tableau masqué = 404 pour les autres, `assertOwner` renommé `assertManager`) ; `services/Whiteboard.service.js` (`findAll` avec `classGroupId`, `create` dans un groupe, `update` avec `visible`, `duplicate` garde le groupe, réponses avec `canManage`) ; `services/WhiteboardZone.service.js` et `WhiteboardPermission.service.js` (gestion ouverte aux enseignants du groupe ; un enseignant peut partager une zone avec un groupe dont il est enseignant) ; `validators/Whiteboard.validators.js` ; `controllers/Whiteboard.controller.js` ; `routes/Whiteboard.routes.js` (Swagger) ; `test/bdd/whiteboard.test.js` (+13 tests, 75 au total).
+**Front — créés** : `src/components/classroom/ClassWhiteboardsPanel.vue` (commun aux deux vues), `test/components/ClassWhiteboardsPanel.test.js` (9 tests).
+**Front — modifiés** : `src/helpers/whiteboardApi.js` (`list({ classGroupId })`, `setVisible`), `src/pages/ClassroomEnseignantView.vue` (panneau, affiché seulement si l'utilisateur est enseignant du groupe), `src/pages/ClassroomEtudiantView.vue` (panneau filtré par la recherche), `src/pages/WhiteboardPage.vue` (retour vers la page Classe pour un tableau de groupe), `src/pages/WhiteboardsPage.vue` (texte : les tableaux de classe sont dans la page Classe), `test/components/WhiteboardPage.test.js` (+1), `test/components/ClassroomEtudiantView.test.js` (section « Tableaux blancs » ajoutée aux listes attendues), `e2e-a11y/classroom-filled.spec.js` (tableaux simulés, vues élève et enseignant).
+
+**Utilisable** :
+- `GET /api/v1/whiteboards?classGroupId=` : tableaux du groupe (tous pour un enseignant, visibles seulement pour un élève ; 403 hors du groupe). Sans `classGroupId` : tableaux personnels et partagés par règle, **sans** les tableaux de classe dont on est propriétaire.
+- `POST /whiteboards` avec `classGroupId` (enseignant du groupe, sinon 403) : le tableau naît **masqué**.
+- `PATCH /whiteboards/:id` avec `visible: true|false` (400 sur un tableau personnel).
+- Page Classe, vue enseignant : panneau « Tableaux blancs » (créer, rendre visible / masquer, archiver, restaurer, supprimer après confirmation, voir les archives). Vue étudiant : liste des tableaux visibles, ouverture en lecture seule (droit `read` implicite ; une règle de zone peut ouvrir l'écriture, par exemple une zone d'exercice).
+
+**Vérifié** : API `whiteboard.test.js` 75/75, suite API complète 165 suites / 3 624 tests verts, ESLint propre sur les fichiers touchés, Swagger généré avec `failOnErrors`, migration descendue puis remontée sur SQLite jetable (colonnes identiques au modèle, lignes conservées, clé étrangère `ClassGroup` présente). Front : suite complète 205 fichiers / 3 416 tests verts, ESLint propre, `audit:colors`, `audit:tailwind` et `audit:a11y --strict` à 0 écart, `vite build` OK, Playwright `classroom-filled.spec.js` + `pages.spec.js` (38/38) et `whiteboard-editor.spec.js` verts.
+**Non vérifié** : migration sur PostgreSQL ; parcours `e2e/whiteboard.spec.js` contre l'API réelle (non relancés : ils portent sur les tableaux personnels, dont le comportement est inchangé) ; aucun parcours réel enseignant → élève sur un tableau de classe.
+
+**Hypothèses** : les graines ne changent pas (colonnes facultatives, aucun groupe classe dans `seeds/`) ; un administrateur ou gérant d'établissement non enseignant du groupe n'a **pas** accès aux tableaux du groupe (le panneau ne lui est pas affiché).
+
+**Dette** : pas de déplacement d'un tableau personnel vers un groupe (ni de duplication vers un autre groupe) ; pas de panneau de partage de zones dans l'interface (l'API est prête) ; l'élève ne voit pas de mention « nouveau tableau » ; pas de notification quand un tableau devient visible.
+
+---
+
+## 2026-12-16 — [ADD] Whiteboard : écran « Droits de la classe » dans l'éditeur (front, `dev_front_whiteboard`)
+
+**Demande** : premier point de la dette de l'entrée précédente, un écran pour donner à la classe le droit d'écrire sur une zone.
+
+**Front — créés** : `src/helpers/whiteboardClassRights.js` (niveaux ↔ actions), `src/components/whiteboard/WhiteboardClassRightsComponent.vue`, tests `test/helpers/whiteboardClassRights.test.js` (7) et `test/components/WhiteboardClassRightsComponent.test.js` (8).
+**Front — modifiés** : `src/pages/WhiteboardPage.vue` (bouton « Droits de la classe » + modale), `test/components/WhiteboardPage.test.js` (+1), `e2e-a11y/whiteboard-editor.spec.js` (+1 parcours navigateur : ouverture, enregistrement d'un niveau, axe WCAG 2.1 AA). **API** : inchangée (routes de droits de zone existantes).
+
+**Utilisable** : dans l'éditeur d'un tableau de groupe, un enseignant du groupe ouvre « Droits de la classe ». Il voit une ligne par zone (arbre indenté, la zone par défaut s'appelle « Tout le tableau ») et choisit un niveau : *Consulter seulement*, *Ajouter des traits* (`read, create`), *Tout modifier, y compris le travail des autres* (toutes les actions), et pour une zone imbriquée *Comme la zone parente* (aucune règle). L'enregistrement est immédiat. En cas d'échec, un message s'affiche et le menu revient au niveau précédent. Une règle posée autrement par l'API apparaît comme « Réglage personnalisé ». Avertissement si le tableau est masqué ; menus désactivés s'il est archivé.
+
+**Vérifié** : 21 tests ciblés verts ; Playwright `whiteboard-editor.spec.js` 2/2 ; ESLint propre ; `audit:colors`, `audit:tailwind`, `audit:a11y --strict` à 0 ; `vite build` OK. Suite front complète : 206 fichiers / 3 406 tests verts, mais les 26 tests de `test/router/router.guard.test.js` ont dépassé leur délai sous la charge de la suite complète (≈ 20 s). Relancés seuls : 26/26 verts en 5 s, fichier non touché, vert à la suite complète précédente.
+**Non vérifié** : parcours réel enseignant → élève (l'élève dessine après ouverture de la zone) contre l'API ; il est couvert côté API par `whiteboard.test.js`.
+
+**Dette** : l'interface ne permet toujours pas de **créer ou dessiner des zones** (en pratique, seule « Tout le tableau » est proposée tant que les zones ne sont créées que par l'API). Le partage avec un élève précis n'est pas proposé (règles `user`). Rattacher un tableau personnel à un groupe et prévenir les élèves quand un tableau devient visible restent à faire.
+
+---
+
+## 2026-12-16 — [ADD] Whiteboard : création et placement des zones dans l'éditeur (front, `dev_front_whiteboard`)
+
+**Demande** : suite de l'écran « Droits de la classe », qui ne proposait que « Tout le tableau » faute de pouvoir créer des zones dans l'interface.
+
+**Front — créés** : `src/helpers/whiteboardZones.js` (rectangle tracé, zone parente, descendantes, nom par défaut, arbre), `src/composables/useWhiteboardZones.js` (créer, placer, renommer, supprimer), `src/components/whiteboard/WhiteboardZonesComponent.vue` (écran « Zones du tableau »), tests `test/helpers/whiteboardZones.test.js` (9), `test/composables/useWhiteboardZones.test.js` (9), `test/components/WhiteboardZonesComponent.test.js` (5).
+**Front — modifiés** : `src/components/whiteboard/WhiteboardCanvasComponent.vue` (couche des zones sous les traits, `Konva.Transformer`, outil `zone`, prop `canEditZones`, événements `zone-draw` et `zone-change`), `WhiteboardToolbarComponent.vue` (outil « Zones », gestionnaires seulement), `WhiteboardClassRightsComponent.vue` (arbre des zones repris de `whiteboardZones.js`), `src/composables/useWhiteboardBoard.js` (`canManage`), `src/helpers/whiteboardApi.js` (`listZones`), `src/pages/WhiteboardPage.vue` (bouton « Zones », aide de l'outil, branchements), `test/components/WhiteboardPage.test.js` (+4), `e2e-a11y/whiteboard-editor.spec.js` (+1 parcours). **API** : inchangée.
+
+**Utilisable** (propriétaire du tableau ou enseignant du groupe, tableau non archivé) :
+- outil **Zones** : tracer un rectangle crée « Zone N » (rectangle de moins de 20 unités ignoré), dans la zone encadrée qui le contient entièrement ; cliquer une zone la sélectionne, la glisser la déplace, ses poignées la redimensionnent. Sortir d'une zone ou entrer dans une autre change sa parente.
+- bouton **Zones** : liste indentée pour renommer (à la validation du champ) et supprimer (confirmation dans la ligne ; zones intérieures et dessins supprimés aussi). C'est l'équivalent clavier de l'outil.
+- les zones créées apparaissent dans « Droits de la classe » ; un trait commencé dans une zone lui appartient (comportement existant).
+- refus de l'API : message, zone remise en place ; conflit de version : zones rechargées.
+
+**Vérifié** : suite front complète 210 fichiers / 3 458 tests verts ; ESLint propre ; `audit:colors`, `audit:tailwind`, `audit:a11y --strict` à 0 ; `vite build` OK ; Playwright `pages.spec.js` + `whiteboard-editor.spec.js` + `classroom-filled.spec.js` 41/41. Le nouveau parcours trace, déplace et redimensionne une zone à la souris dans Chromium (corps des requêtes `POST` / `PATCH` contrôlés), puis passe axe sur l'écran Zones.
+**Non vérifié** : appareils tactiles (poignées de 10 px) ; contre l'API réelle (géométrie et reparentage couverts par `whiteboard.test.js` côté API).
+
+**Dette** : déplacer une zone ne déplace pas son contenu (voir DECISIONS). ~~Pas de saisie numérique de la position ni de la taille ; l'aide de l'outil Zones décale le canvas~~ : corrigés le jour même (entrée suivante).
+
+---
+
+## 2026-12-16 — [FIX] Whiteboard : aide de l'outil Zones sans décalage, position et taille des zones au clavier
+
+**Modifiés** (`my_memo_master_front/`) : `src/pages/WhiteboardPage.vue` (l'aide de l'outil Zones est posée en bas à gauche du tableau, `pointer-events-none`, `role="status"`, au lieu d'une ligne au-dessus qui décalait le canvas ; `place` transmis à l'écran Zones), `src/components/whiteboard/WhiteboardZonesComponent.vue` (champs X, Y, Largeur, Hauteur par zone dans un `fieldset` avec légende ; validation : nombre requis, taille ≥ 20 ; message `role="alert"` et valeur rétablie si la saisie ou le serveur est refusé ; la zone passe par `placeZone`, donc change de parente comme au pointeur), `test/components/WhiteboardZonesComponent.test.js` (+3), `e2e-a11y/whiteboard-editor.spec.js` (le canvas garde la même position quand on choisit l'outil ; une position saisie dans l'écran Zones part en `PATCH`).
+
+**Vérifié** : suite front 210 fichiers / 3 461 tests verts ; ESLint propre ; `audit:colors`, `audit:tailwind`, `audit:a11y --strict` à 0 ; `vite build` OK ; `whiteboard-editor.spec.js` 3/3 (axe compris sur l'écran Zones).
+**Non vérifié** : appareils tactiles.
+
+---
+
+## 2026-12-16 — [ADD] Whiteboard : outil Sélection, gomme qui efface, suppression de zone sur le tableau, droits de l'auteur
+
+**Demande** : pouvoir supprimer une zone, déplacer les éléments un par un, deux modes de gomme (supprimer le trait / effacer comme une vraie gomme) ; masquer le stylo d'un élève qui n'a pas le droit d'écrire, et laisser un élève qui écrit effacer ce qu'il a écrit.
+
+**API — modifiés** (`my_memo_master_api/`) : `services/WhiteboardObject.service.js` (`_canActOn` : l'auteur d'un objet peut le modifier, le déplacer et le supprimer dès qu'il a `create` dans sa zone), `test/bdd/whiteboard.test.js` (+2 : l'auteur reprend ses objets mais pas ceux des autres ; plus rien une fois `create` retiré).
+**Front — modifiés** (`my_memo_master_front/`) :
+- `src/helpers/whiteboardGeometry.js` : `strokeAbsolutePoints`, `eraseFromPoints` (coupe d'un tracé par un disque, segments coupés aux bords).
+- `src/composables/useWhiteboardBoard.js` : option `currentUserId`, `canOnObject` (même règle que l'API), `moveObject` (`object.transform` ; version avancée dès l'envoi en file pour enchaîner les déplacements ; refus si l'élément sort de sa zone), `eraseAt` (trait remplacé par ses morceaux : même zone, style et `zIndex`), `dropObject` (un objet dont la création n'est pas encore partie est retiré de la file au lieu d'envoyer création puis suppression) ; les traits créés localement portent `createdBy`.
+- `src/components/whiteboard/WhiteboardCanvasComponent.vue` : outil `select` (trait touché calculé par `strokeHit`, glisser, cadre de sélection, flèches 10 / Maj 1, Suppr), disque de la gomme qui suit le pointeur, Suppr sur la zone sélectionnée, événements `object-move`, `object-delete`, `zone-select`, `zone-delete`, `erase-at.start` ; les nœuds se replacent quand un objet bouge et les morceaux gommés reprennent leur place dans l'empilement.
+- `src/components/whiteboard/WhiteboardToolbarComponent.vue` : outil « Sélection », la vue devient « Naviguer », modes de gomme « Supprimer le trait » / « Effacer » (groupe toujours en place, `invisible` hors gomme, pour ne pas décaler le tableau), curseur « Taille » de la gomme séparé de l'épaisseur du stylo ; en lecture seule, stylo, gomme, sélection, couleurs et épaisseur sont masqués.
+- `src/pages/WhiteboardPage.vue` : branchements, aide de l'outil Sélection, bouton « Supprimer la zone « … » » sur le tableau avec confirmation (`ConfirmActionModal`), un seul avertissement par geste de gomme refusé, passage sur « Naviguer » quand le tableau est en lecture seule (après chargement seulement).
+- Tests : `test/helpers/whiteboardGeometry.test.js` (+7), `test/composables/useWhiteboardBoard.test.js` (+11), `test/components/WhiteboardPage.test.js` (+11, store d'authentification fourni par `createTestingPinia`), `e2e-a11y/whiteboard-editor.spec.js` (+2 parcours Chromium : sélection à la souris et au clavier, gomme qui efface avec contrôle des pixels, suppression de zone confirmée ; élève en lecture seule puis avec droit d'écrire ; axe sur chaque écran).
+
+**Utilisable** :
+- Outil **Sélection** : clic sur un trait que l'on peut déplacer, glisser ; flèches / Maj+flèches ; Suppr l'efface. Un élément ne quitte pas sa zone (sauf s'il en était déjà sorti après le déplacement de la zone).
+- **Gomme** : « Supprimer le trait » (comportement d'avant) ou « Effacer » (enlève seulement la partie sous la gomme, taille réglable de 4 à 60).
+- **Supprimer une zone** sur le tableau : outil Zones, clic sur la zone, bouton « Supprimer la zone » ou Suppr, puis confirmation (zones intérieures et contenu supprimés). L'écran « Zones du tableau » le permettait déjà.
+- **Élève** : sans droit d'écrire, seuls Naviguer et le zoom restent ; avec « Ajouter des traits », il efface, gomme et déplace ses propres traits, pas ceux des autres.
+
+**Vérifié** : API `whiteboard.test.js` 77/77, suite API complète 165 suites / 3 626 tests ; front : suite complète 210 fichiers / 3 490 tests verts ; ESLint propre ; `audit:colors`, `audit:tailwind`, `audit:a11y --strict` à 0 ; `vite build` OK ; Playwright `whiteboard-editor.spec.js` 5/5 et `classroom-filled.spec.js` 4/4.
+**Non vérifié** : appareils tactiles ; contre l'API réelle (règle de l'auteur couverte côté API).
+
+**Dette** : la sélection et le clavier ne visent qu'un trait choisi au pointeur (pas de sélection multiple ni de choix d'élément au clavier) ; la gomme « Effacer » abandonne les pressions (`payload.pressures`) des morceaux, que le front ne produit pas encore ; « ne quitte pas sa zone » n'est contrôlé que par le front (l'API ne compare pas la géométrie à la zone).
 

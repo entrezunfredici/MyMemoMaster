@@ -15,6 +15,9 @@
       <!-- Sections du cours -->
       <StudentSections :loading="loading" :search="search" />
 
+      <!-- Tableaux blancs rendus visibles par les enseignants -->
+      <ClassWhiteboardsPanel :group-id="currentGroup.id" :search="search" />
+
       <!-- Rendus à remettre -->
       <StudentRendus :group-id="currentGroup.id" :loading="loading" :search="search" />
 
@@ -34,7 +37,8 @@
 
 <script setup>
 // Vue « Étudiant » de la page Classe : choix du groupe et recherche, puis une section par fonction (séances,
-// sections, rendus, échéances, documents, partage de KPI) dans components/classroom/student/. La page ne porte
+// sections, tableaux blancs, rendus, échéances, documents, partage de KPI) dans components/classroom/student/
+// (les tableaux dans components/classroom/ClassWhiteboardsPanel.vue, commun avec la vue enseignant). La page ne porte
 // que la sélection du groupe, le chargement de ses données et le texte de recherche partagé.
 import { ref, computed, onMounted, watch } from 'vue'
 import StudentGroupPicker from '@/components/classroom/student/StudentGroupPicker.vue'
@@ -45,6 +49,7 @@ import StudentRendus from '@/components/classroom/student/StudentRendus.vue'
 import StudentDeadlines from '@/components/classroom/student/StudentDeadlines.vue'
 import StudentResources from '@/components/classroom/student/StudentResources.vue'
 import StudentKpiSharing from '@/components/classroom/student/StudentKpiSharing.vue'
+import ClassWhiteboardsPanel from '@/components/classroom/ClassWhiteboardsPanel.vue'
 import { useClassGroupStore } from '@/stores/classGroups'
 import { useCalendarEventStore } from '@/stores/calendarEvents'
 import { useDeadlineStore } from '@/stores/deadlines'
