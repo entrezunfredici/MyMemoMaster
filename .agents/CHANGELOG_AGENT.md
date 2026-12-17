@@ -14898,3 +14898,13 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 
 **Dette** : la sélection et le clavier ne visent qu'un trait choisi au pointeur (pas de sélection multiple ni de choix d'élément au clavier) ; la gomme « Effacer » abandonne les pressions (`payload.pressures`) des morceaux, que le front ne produit pas encore ; « ne quitte pas sa zone » n'est contrôlé que par le front (l'API ne compare pas la géométrie à la zone).
 
+
+---
+
+## 2026-12-17 — [FIX] Whiteboard : zone cliquable dès le choix de l'outil Zones (échec CI `test:a11y`)
+
+**Symptôme** : en CI, `whiteboard-editor.spec.js` › « outil Sélection, gomme qui efface et suppression de zone » attendait sans fin le bouton « Supprimer la zone » : le clic sur la zone, fait juste après le choix de l'outil Zones, n'était pas reçu par la zone.
+**Cause** : Konva 10 ne met à jour les zones cliquables (« hit graph ») d'une couche qu'au dessin de cette couche. Passer les zones en `listening: true` ne le déclenche pas, et `batchDraw()` attend l'image suivante. Sur une machine chargée, le clic arrivait avant : il tombait sur la scène, comme un début de tracé de zone. Reproduit en local en retardant `requestAnimationFrame` de 300 ms ; avant, 12 répétitions et un ralentissement CPU ×4 ne suffisaient pas.
+**Modifiés** (`my_memo_master_front/`) : `src/components/whiteboard/WhiteboardCanvasComponent.vue` (au changement d'outil, `zoneLayer.draw()` synchrone après `syncZones()`), `e2e-a11y/whiteboard-editor.spec.js` (images retardées de 300 ms avant le choix de l'outil Zones, pour garder le cas sous test).
+**Vérifié** : le parcours échoue sans le correctif et passe avec, images retardées ; suite `test:a11y` complète avec 2 processus : 107 réussis, 5 ignorés (les audits du site déployé) ; ESLint propre.
+**Non vérifié** : nouveau passage en CI (à relancer après ton commit).

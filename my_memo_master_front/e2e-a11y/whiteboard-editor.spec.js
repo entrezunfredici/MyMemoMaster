@@ -348,6 +348,12 @@ test('outil Sélection, gomme qui efface et suppression de zone sur le tableau',
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
 
   // Zone sélectionnée sur le tableau : bouton de suppression puis confirmation
+  // Images retardées (machine de CI chargée) : la zone doit être cliquable dès l'outil choisi, sans attendre
+  // le prochain dessin de Konva (échec vu en CI le 2026-12-17)
+  await page.evaluate(() => {
+    const raf = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (cb) => setTimeout(() => raf(cb), 300)
+  })
   await page.getByTestId('tool-zone').click()
   await page.mouse.click(...at(550, 150))
   await page.getByTestId('whiteboard-zone-delete').click()

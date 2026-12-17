@@ -584,6 +584,10 @@ watch(
     updateEraserCursor()
     drawSelection()
     syncZones()
+    // CHOIX: couche des zones dessinée tout de suite (scène et zones cliquables), pas à l'image suivante
+    // RAISON: Konva ne met à jour les zones cliquables qu'au dessin de la couche ; changer `listening` ne le
+    // déclenche pas. Un clic juste après le choix de l'outil Zones tombait sinon « dans le vide » (vu en CI)
+    zoneLayer?.draw()
   },
 )
 
