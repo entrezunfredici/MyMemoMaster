@@ -229,6 +229,7 @@ Règles :
 | Email | nodemailer |
 | Cron | node-cron |
 | Queue/jobs asynchrones | bullmq + ioredis |
+| Temps réel (tableau blanc) | socket.io + @socket.io/redis-adapter (API), socket.io-client (front, et en devDependency de l'API pour les tests) — WebSocket seul, voir DECISIONS 2026-12-18 |
 | HTTP client front | axios |
 | Notifications front | vue-toastification |
 | App mobile (Android) | @capacitor/core + @capacitor/android + @capacitor/cli (MIT) - voir DECISIONS 2026-10-12 ; @capacitor/browser + @capacitor/app (MIT, connexion OAuth dans l'application) - voir DECISIONS 2026-12-15 |
@@ -245,5 +246,5 @@ Règles :
 
 - Pas de TypeScript (le projet est en JS pur)
 - Pas de GraphQL
-- Redis est utilisé exclusivement comme broker BullMQ (rappels/notifications) — pas de cache applicatif
+- Redis est utilisé comme broker BullMQ (rappels/notifications), pour la liste de révocation des jetons et pour l'adaptateur Socket.IO du tableau blanc (diffusion entre replicas) — pas de cache applicatif
 - Pas de microservices — architecture monolithique API + front séparés
