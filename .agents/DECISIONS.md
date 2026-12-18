@@ -6195,3 +6195,10 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 
 **Conséquences** : un élève avec *Ajouter des traits* reprend ses traits mais ne touche pas à ceux des autres. Retirer `create` lui retire aussi la main sur ses anciens traits. Effacer le milieu d'un trait donne deux objets : l'historique (à venir) verra une suppression et deux créations. La règle « un élément reste dans sa zone » n'est contrôlée que par le front.
 
+
+
+### [2026-12-18] Android : R8 (réduction + obscurcissement) activé en release
+**Contexte** : la Play Console avertissait de l'absence de fichier de désobscurcissement ; `minifyEnabled false` ne produisait aucun `mapping.txt`.
+**Décision** : `minifyEnabled true` + `shrinkResources true` avec `proguard-android-optimize.txt` ; numéros de ligne conservés (`-keepattributes SourceFile,LineNumberTable`, `-renamesourcefileattribute SourceFile`). Aucune règle propre au projet : Capacitor et ses plugins fournissent leurs règles (`consumerProguardFiles`), et les méthodes `@JavascriptInterface` sont gardées par les règles par défaut. AGP glisse le `mapping.txt` dans le `.aab`, rien à envoyer à la main.
+**Alternative écartée** : laisser R8 désactivé et ignorer l'avertissement (non bloquant, mais traces de plantage moins lisibles et appli plus lourde) ; envoyer un `mapping.txt` vide.
+**Conséquences** : tout nouveau plugin Capacitor/Cordova doit être testé en build release (un plugin sans règles R8 peut casser à l'exécution sans erreur au build) ; garder `app/build/outputs/mapping/release/mapping.txt` de chaque version envoyée n'est pas nécessaire (il est dans le `.aab`).

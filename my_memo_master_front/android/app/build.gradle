@@ -16,7 +16,7 @@ android {
         applicationId "com.vocklor.mymemomaster"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
+        versionCode 6
         versionName "1.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -40,8 +40,12 @@ android {
             if (keystorePropsFile.exists()) {
                 signingConfig signingConfigs.release
             }
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // CHOIX: R8 activé (réduction + obscurcissement du code natif, ressources inutilisées retirées)
+            // RAISON: la Play Console demande un fichier de désobscurcissement ; AGP glisse mapping.txt dans le .aab.
+            // Les plugins Capacitor fournissent leurs propres règles (consumerProguardFiles).
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }

@@ -14919,3 +14919,21 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Modifiés** (`my_memo_master_front/`) : `e2e/whiteboard.spec.js` : `tool-pen` absent (`toHaveCount(0)`) en lecture seule et archivé, `tool-pan` actif ; le glisser de l'élève en lecture seule est contrôlé côté API (toujours 1 objet) au lieu de comparer les pixels, puisqu'il déplace maintenant la vue ; `tool-pen` visible une fois le droit d'écrire accordé.
 **Non vérifié** : passage local (stack docker-compose nécessaire) ; à relancer en CI après ton commit.
 **Hors périmètre** : `e2e/journeys.spec.js` › QA.03 « écrans privés », instable (renvoyé vers /auth au 3e écran, réussi au 2e essai) — cause non identifiée.
+
+---
+
+## 2026-12-18 — [IMP] App Android 1.4 (versionCode 5, remplacé par 6 ci-dessous)
+
+**Modifié** : `my_memo_master_front/android/app/build.gradle` (`versionCode` 4 → 5, `versionName` 1.3 → 1.4).
+**Produit** : `npm run build:mobile:prod` puis `gradlew bundleRelease` → `android/app/build/outputs/bundle/release/app-release.aab` (17 Mo), signé avec la clé d'envoi (`jarsigner -verify` : `jar verified.`). Embarque le front de `staging` (tableaux blancs, connexion OAuth Android, correctifs depuis la 1.3).
+**Non vérifié** : installation sur appareil ; acceptation par la Play Console.
+
+---
+
+## 2026-12-18 — [IMP] App Android : R8 activé, fichier de désobscurcissement dans le `.aab` (versionCode 6)
+
+**Symptôme** : la Play Console signalait pour le code 5 « Aucun fichier de désobscurcissement n'est associé à cet App Bundle ».
+**Modifiés** (`my_memo_master_front/android/app/`) : `build.gradle` (`minifyEnabled true`, `shrinkResources true`, `proguard-android-optimize.txt`, `versionCode` 5 → 6, `versionName` reste 1.4 ; le code 5, déjà envoyé, ne peut pas être réutilisé), `proguard-rules.pro` (numéros de ligne conservés dans les traces, nom de fichier source masqué).
+**Produit** : `app-release.aab` (16 Mo au lieu de 17) contenant `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, que la Play Console prend en compte toute seule ; `jar verified.`.
+**Vérifié** : les classes des plugins (`AppPlugin`, `BrowserPlugin`) et `MessageHandler.postMessage` (pont JavaScript) ne sont pas renommées ; l'APK de release obscurci installé sur l'émulateur `mmm_test` démarre sans erreur et affiche l'accueil.
+**Non vérifié** : connexion OAuth (plugins `@capacitor/browser` / `@capacitor/app`) avec le build obscurci ; appareil physique.
