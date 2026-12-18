@@ -158,17 +158,20 @@ test.describe('Tableau blanc', () => {
     expect((await grant(['read'])).status).toBe(201)
     await page.goto(`/whiteboards/${board.id}`)
     await expect(page.getByTestId('whiteboard-readonly')).toBeVisible()
-    await expect(page.getByTestId('tool-pen')).toBeDisabled()
+    // En lecture seule, les outils d'écriture sont retirés de la barre et la main est l'outil actif
+    await expect(page.getByTestId('tool-pen')).toHaveCount(0)
+    await expect(page.getByTestId('tool-pan')).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => inkPixels(page), { timeout: 10000 }).toBeGreaterThan(50)
-    const before = await inkPixels(page)
+    // Un glisser déplace la vue (main) : aucun objet ne doit être créé côté serveur
     await drawStroke(page, { x: 300, y: 300 })
-    expect(await inkPixels(page)).toBe(before)
+    const unchanged = await call(teacher.token, 'GET', `whiteboards/${board.id}/objects`)
+    expect(unchanged.data.data).toHaveLength(1)
 
     // 3. Droit de création accordé : l'élève dessine, l'enseignant le retrouve
     expect((await grant(['read', 'create'])).status).toBe(200)
     await page.goto(`/whiteboards/${board.id}`)
     await expect(page.getByTestId('whiteboard-readonly')).toHaveCount(0)
-    await expect(page.getByTestId('tool-pen')).toBeEnabled()
+    await expect(page.getByTestId('tool-pen')).toBeVisible()
     await expect.poll(() => inkPixels(page), { timeout: 10000 }).toBeGreaterThan(50)
     const start = await inkPixels(page)
     await drawStroke(page, { x: 300, y: 300 })
@@ -207,7 +210,7 @@ test.describe('Tableau blanc', () => {
 
     await page.goto(`/whiteboards/${board.id}`)
     await expect(page.getByTestId('whiteboard-archived')).toBeVisible()
-    await expect(page.getByTestId('tool-pen')).toBeDisabled()
+    await expect(page.getByTestId('tool-pen')).toHaveCount(0)
 
     await page.goto('/whiteboards')
     await page.getByLabel('Voir les archives').check()

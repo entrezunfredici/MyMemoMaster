@@ -14908,3 +14908,14 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Modifiés** (`my_memo_master_front/`) : `src/components/whiteboard/WhiteboardCanvasComponent.vue` (au changement d'outil, `zoneLayer.draw()` synchrone après `syncZones()`), `e2e-a11y/whiteboard-editor.spec.js` (images retardées de 300 ms avant le choix de l'outil Zones, pour garder le cas sous test).
 **Vérifié** : le parcours échoue sans le correctif et passe avec, images retardées ; suite `test:a11y` complète avec 2 processus : 107 réussis, 5 ignorés (les audits du site déployé) ; ESLint propre.
 **Non vérifié** : nouveau passage en CI (à relancer après ton commit).
+
+
+---
+
+## 2026-12-18 — [FIX] E2E tableau blanc : outils masqués en lecture seule (échec CI `test:e2e`)
+
+**Symptôme** : en CI, `e2e/whiteboard.spec.js` › « l'élève … lecture seule … » et « enseignant : archive un tableau … » attendaient `tool-pen` désactivé : élément introuvable.
+**Cause** : le spec n'avait pas suivi le lot « [IMP] whiteboard » du 2026-12-16 : en lecture seule (droit `read` seul ou tableau archivé), stylo, gomme, sélection et zones sont retirés de la barre, et « Naviguer » devient l'outil actif. Pas de régression applicative.
+**Modifiés** (`my_memo_master_front/`) : `e2e/whiteboard.spec.js` : `tool-pen` absent (`toHaveCount(0)`) en lecture seule et archivé, `tool-pan` actif ; le glisser de l'élève en lecture seule est contrôlé côté API (toujours 1 objet) au lieu de comparer les pixels, puisqu'il déplace maintenant la vue ; `tool-pen` visible une fois le droit d'écrire accordé.
+**Non vérifié** : passage local (stack docker-compose nécessaire) ; à relancer en CI après ton commit.
+**Hors périmètre** : `e2e/journeys.spec.js` › QA.03 « écrans privés », instable (renvoyé vers /auth au 3e écran, réussi au 2e essai) — cause non identifiée.
