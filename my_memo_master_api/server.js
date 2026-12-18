@@ -6,6 +6,8 @@ const logger = require('./helpers/logger')
 const { register } = require('./helpers/metrics')
 const semanticService = require('./services/Semantic.service')
 const { startHolidaySyncCron } = require('./jobs/holidaySync.cron')
+const whiteboardRealtime = require('./services/WhiteboardRealtime.service')
+const { corsOrigins, createRedisAdapter } = require('./config/socket.config')
 
 const DEFAULT_MAX_RETRIES = 10
 const DEFAULT_RETRY_DELAY_MS = 5000
@@ -24,6 +26,9 @@ const server = http.createServer(app)
 server.listen(PORT, HOST, () => {
   logger.info(`[API] Listening on ${HOST}:${PORT}`)
 })
+
+// Temps réel du tableau blanc (WebSocket sur le même port que l'API, chemin /socket.io)
+whiteboardRealtime.attach(server, { corsOrigins, adapter: createRedisAdapter() })
 
 // CHOIX: serveur HTTP dédié aux métriques, sur un port distinct de l'API publique
 // RAISON: l'Ingress/Traefik ne route que le port applicatif (${PORT}) — un serveur

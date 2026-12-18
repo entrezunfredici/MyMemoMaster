@@ -1,5 +1,6 @@
 const { WhiteboardZone } = require('../models/index')
 const policy = require('./WhiteboardPolicy.service')
+const realtime = require('./WhiteboardRealtime.service')
 const WhiteboardError = require('../helpers/whiteboard/WhiteboardError')
 const { validateGeometry } = require('../helpers/whiteboard/objectTypes')
 
@@ -70,7 +71,7 @@ class WhiteboardZoneService {
       }
     }
 
-    return WhiteboardZone.create({
+    const zone = await WhiteboardZone.create({
       whiteboardId: context.board.id,
       parentZoneId,
       name: data.name,
@@ -81,6 +82,8 @@ class WhiteboardZoneService {
       zIndex: data.zIndex ?? 0,
       createdBy: userId
     })
+    realtime.refreshBoard(context.board.id, 'zones')
+    return zone
   }
 
   /**
@@ -123,6 +126,7 @@ class WhiteboardZoneService {
     if (Object.keys(changes).length === 0) return zone
 
     await zone.update({ ...changes, version: zone.version + 1 })
+    realtime.refreshBoard(context.board.id, 'zones')
     return zone
   }
 
@@ -141,6 +145,7 @@ class WhiteboardZoneService {
     const zone = this._requireZone(context, zoneId)
     if (zone.isDefault) throw invalid('La zone par défaut ne peut pas être supprimée.')
     await zone.destroy()
+    realtime.refreshBoard(context.board.id, 'zones')
   }
 
   /**

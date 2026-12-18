@@ -13,6 +13,9 @@ vi.mock('@/helpers/whiteboardApi', () => ({
   whiteboardApi: { get: vi.fn(), listObjects: vi.fn(), sendOperations: vi.fn(), createZone: vi.fn(), updateZone: vi.fn(), removeZone: vi.fn(), listZones: vi.fn() },
 }))
 vi.mock('@/helpers/notif', () => ({ notif: { notify: vi.fn() } }))
+vi.mock('@/helpers/whiteboardRealtime', () => ({
+  connectWhiteboardRealtime: vi.fn(() => ({ close: vi.fn(), sendCursor: vi.fn() })),
+}))
 vi.mock('@/components/whiteboard/WhiteboardClassRightsComponent.vue', () => ({
   default: { name: 'WhiteboardClassRightsComponent', props: ['boardId', 'classGroupId', 'zones', 'boardVisible', 'archived'], template: '<div data-testid="class-rights-stub" />' },
 }))

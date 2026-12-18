@@ -1,5 +1,6 @@
 const { WhiteboardZonePermission, User, ClassGroup } = require('../models/index')
 const policy = require('./WhiteboardPolicy.service')
+const realtime = require('./WhiteboardRealtime.service')
 const WhiteboardError = require('../helpers/whiteboard/WhiteboardError')
 
 const { ACTIONS, SUBJECT_TYPES } = policy
@@ -50,9 +51,11 @@ class WhiteboardPermissionService {
     const existing = await WhiteboardZonePermission.findOne({ where: { zoneId, subjectType, subjectId } })
     if (existing) {
       await existing.update({ actions, grantedBy: userId })
+      realtime.refreshBoard(context.board.id, 'permissions')
       return { permission: existing, created: false }
     }
     const permission = await WhiteboardZonePermission.create({ zoneId, subjectType, subjectId, actions, grantedBy: userId })
+    realtime.refreshBoard(context.board.id, 'permissions')
     return { permission, created: true }
   }
 
@@ -73,6 +76,7 @@ class WhiteboardPermissionService {
     const permission = await WhiteboardZonePermission.findOne({ where: { id: permissionId, zoneId } })
     if (!permission) throw new WhiteboardError(404, 'Droit introuvable.', 'not_found')
     await permission.destroy()
+    realtime.refreshBoard(context.board.id, 'permissions')
   }
 
   /**

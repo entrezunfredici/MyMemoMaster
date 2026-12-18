@@ -24,6 +24,20 @@
         >
           Droits de la classe
         </button>
+        <ul
+          v-if="whiteboard.participants.value.length > 1"
+          class="flex flex-wrap items-center gap-1"
+          aria-label="Participants connectés"
+          data-testid="whiteboard-participants"
+        >
+          <li
+            v-for="participant in whiteboard.participants.value"
+            :key="participant.userId"
+            class="rounded-full bg-light px-2 py-1 text-xs font-semibold text-primary"
+          >
+            {{ participant.name }}
+          </li>
+        </ul>
         <p class="text-sm text-dark/70" role="status" data-testid="whiteboard-save-state">
           {{ saveLabel }}
         </p>
@@ -120,6 +134,8 @@
           :can-move="canMove"
           :read-only="readOnly"
           :can-edit-zones="canEditZones"
+          :remote-cursors="whiteboard.remoteCursors.value"
+          @cursor="(point) => whiteboard.sendCursor(point.x, point.y)"
           @stroke="onStroke"
           @erase-at="onErase"
           @object-move="onObjectMove"
@@ -221,6 +237,8 @@ watch([readOnly, () => whiteboard.loading.value], ([locked, loading]) => {
 
 const saveLabel = computed(() => {
   if (whiteboard.loading.value || whiteboard.failed.value) return ''
+  // Hors ligne : les modifications restent à l'écran et partent dès que la connexion revient
+  if (whiteboard.realtimeStatus.value === 'offline') return 'Hors ligne : reconnexion…'
   return whiteboard.pendingCount.value > 0 ? 'Enregistrement…' : 'Enregistré'
 })
 
@@ -271,13 +289,15 @@ const warnIfPending = (event) => {
   }
 }
 
-onMounted(() => {
-  whiteboard.load()
+onMounted(async () => {
+  // Le tableau d'abord ; la collaboration ne démarre que s'il s'est chargé
+  if (await whiteboard.load()) whiteboard.connectRealtime()
   window.addEventListener('beforeunload', warnIfPending)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warnIfPending)
+  whiteboard.disconnectRealtime()
   whiteboard.flushAll()
 })
 </script>

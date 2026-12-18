@@ -48,8 +48,10 @@ const props = defineProps({
   readOnly: { type: Boolean, default: false },
   // Gestionnaire du tableau (et tableau non archivé) : peut créer, déplacer et redimensionner les zones
   canEditZones: { type: Boolean, default: false },
+  // Curseurs des autres participants : [{ userId, name, x, y }] en coordonnées du plan
+  remoteCursors: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['stroke', 'erase-at', 'object-move', 'object-delete', 'zone-draw', 'zone-change', 'zone-select', 'zone-delete'])
+const emit = defineEmits(['cursor', 'stroke', 'erase-at', 'object-move', 'object-delete', 'zone-draw', 'zone-change', 'zone-select', 'zone-delete'])
 
 const MIN_SCALE = 0.1
 const MAX_SCALE = 8
@@ -419,6 +421,36 @@ const onZonePointerDown = (event) => {
   draftLayer.add(draftRect)
 }
 
+// ── Curseurs des autres participants ──
+// Dans la couche du tracé en cours (sans événements), à taille constante à l'écran quel que soit le zoom.
+const cursorNodes = new Map()
+const CURSOR_COLORS = ['--red-500', '--orange-500', '--green-500', '--teal-500', '--violet-500', '--indigo-500']
+
+const syncRemoteCursors = () => {
+  if (!draftLayer || !stage) return
+  const wanted = new Set(props.remoteCursors.map((cursor) => cursor.userId))
+  for (const [userId, node] of cursorNodes) {
+    if (!wanted.has(userId)) {
+      node.destroy()
+      cursorNodes.delete(userId)
+    }
+  }
+  const inverse = 1 / stage.scaleX()
+  for (const cursor of props.remoteCursors) {
+    let node = cursorNodes.get(cursor.userId)
+    if (!node) {
+      const color = themeHex(CURSOR_COLORS[Math.abs(cursor.userId) % CURSOR_COLORS.length])
+      node = new Konva.Group({ listening: false, name: 'remote-cursor' })
+      node.add(new Konva.Circle({ radius: 5, fill: color, stroke: themeHex('--white'), strokeWidth: 1 }))
+      node.add(new Konva.Text({ x: 8, y: 6, text: cursor.name, fontSize: 12, fill: color, fontStyle: 'bold' }))
+      draftLayer.add(node)
+      cursorNodes.set(cursor.userId, node)
+    }
+    node.setAttrs({ x: cursor.x, y: cursor.y, scaleX: inverse, scaleY: inverse })
+  }
+  draftLayer.batchDraw()
+}
+
 // Disque de la gomme qui efface : suit le pointeur pour montrer ce qui sera effacé
 const updateEraserCursor = () => {
   if (!eraserCursor) return
@@ -430,6 +462,8 @@ const updateEraserCursor = () => {
 
 const onPointerMove = () => {
   updateEraserCursor()
+  const here = planPoint()
+  if (here) emit('cursor', { x: round(here.x), y: round(here.y) })
   if (moveStart) {
     onSelectPointerMove()
     return
@@ -543,6 +577,7 @@ onMounted(() => {
   stage.on('pointermove', onPointerMove)
   stage.on('pointerup pointercancel', onPointerUp)
   stage.on('wheel', onWheel)
+  stage.on('scaleXChange', syncRemoteCursors)
   // Le tracé continue même si le pointeur sort de la scène
   stage.on('pointerleave', () => {
     onPointerUp()
@@ -567,11 +602,13 @@ onBeforeUnmount(() => {
   transformer = null
   objectNodes.clear()
   zoneNodes.clear()
+  cursorNodes.clear()
 })
 
 // `objects` est remplacé ou allongé, jamais modifié en profondeur : pas de surveillance profonde (milliers de points)
 watch([() => props.objects, () => props.objects.length], syncObjects)
 watch([() => props.zones, () => props.zones.length], syncZones)
+watch(() => props.remoteCursors, syncRemoteCursors)
 watch(
   () => [props.tool, props.readOnly, props.canEditZones, props.eraserMode],
   () => {

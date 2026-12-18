@@ -6,6 +6,7 @@
 
 import { computed, ref } from 'vue'
 import { whiteboardApi } from '@/helpers/whiteboardApi'
+import { connectWhiteboardRealtime } from '@/helpers/whiteboardRealtime'
 import { notif } from '@/helpers/notif'
 import {
   eraseFromPoints,
@@ -17,6 +18,8 @@ import {
 
 const FLUSH_DELAY = 400
 const MAX_BATCH = 200
+// Un curseur distant qui ne bouge plus depuis ce délai disparaît (onglet en veille, perte de réseau)
+const CURSOR_TTL_MS = 6000
 
 const newId = () => crypto.randomUUID()
 
@@ -38,6 +41,25 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
   const queue = ref([])
   const sending = ref(false)
   let timer = null
+
+  // ── Temps réel ──
+  // 'off' (pas démarré) | 'connecting' | 'online' | 'offline' ; les curseurs et les participants sont éphémères
+  const realtimeStatus = ref('off')
+  const participants = ref([])
+  const cursors = ref({})
+  const closedReason = ref(null)
+  let realtime = null
+  let cursorTimer = null
+  // Événements reçus pendant que l'état se recharge : rejoués ensuite, dans l'ordre (aucune fenêtre de perte)
+  let syncing = false
+  let buffered = []
+  let reloading = null
+  let reloadAgain = false
+  let everOnline = false
+  // Objets effacés ici : un événement tardif (écho de notre propre création) ne doit pas les faire réapparaître
+  const removedIds = new Set()
+  // Objets créés dans le lot en cours d'envoi
+  let inflightIds = new Set()
 
   const zonesById = computed(() => new Map(zones.value.map((zone) => [zone.id, zone])))
   const defaultZone = computed(() => zones.value.find((zone) => zone.isDefault) ?? null)
@@ -117,6 +139,7 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
     if (sending.value || queue.value.length === 0) return
     sending.value = true
     const batch = queue.value.splice(0, MAX_BATCH)
+    inflightIds = new Set(batch.map((op) => op.objectId))
     try {
       const resp = await whiteboardApi.sendOperations(boardId, batch)
       if (resp?.status !== 200) {
@@ -129,6 +152,7 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
       applyResults(batch, resp.data.data)
     } finally {
       sending.value = false
+      inflightIds = new Set()
       if (queue.value.length) schedule()
     }
   }
@@ -219,6 +243,7 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
   const dropObject = (objectId) => {
     // CHOIX: annuler une création non partie plutôt qu'envoyer création puis suppression
     // RAISON: la gomme qui efface recoupe sans cesse, pendant le même geste, les morceaux qu'elle vient de créer
+    removedIds.add(objectId)
     const unsent = queue.value.some((op) => op.objectId === objectId && op.kind === 'object.create')
     queue.value = queue.value.filter((op) => op.objectId !== objectId)
     if (!unsent) enqueue({ kind: 'object.delete', objectId })
@@ -308,6 +333,186 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
     return outcome
   }
 
+  // ── Temps réel : état partagé avec les autres participants ──
+
+  const pendingObjectIds = () => new Set([...queue.value.map((op) => op.objectId), ...inflightIds])
+
+  /**
+   * Recharge le tableau, ses zones (donc nos droits) et ses objets, sans écran de chargement. Ce que nous
+   * n'avons pas encore envoyé (objets créés, déplacés) garde sa version locale : le serveur ne l'a pas encore.
+   *
+   * @returns {Promise<boolean>} false si le rechargement a échoué (réseau) : l'état affiché est inchangé
+   */
+  const reload = async () => {
+    const boardResp = await whiteboardApi.get(boardId)
+    if (boardResp?.status !== 200) return false
+    board.value = boardResp.data.data
+    zones.value = board.value.zones
+    const resp = await whiteboardApi.listObjects(boardId)
+    if (resp?.status !== 200) return false
+    const pending = pendingObjectIds()
+    const local = new Map(objects.value.map((object) => [object.id, object]))
+    const fromServer = resp.data.data
+      .filter((object) => !removedIds.has(object.id))
+      .map((object) => (pending.has(object.id) && local.has(object.id) ? local.get(object.id) : object))
+    const known = new Set(fromServer.map((object) => object.id))
+    const notSentYet = objects.value.filter((object) => pending.has(object.id) && !known.has(object.id))
+    objects.value = [...fromServer, ...notSentYet]
+    return true
+  }
+
+  // Un seul rechargement à la fois ; une demande arrivée pendant l'un déclenche un second passage
+  const requestReload = async () => {
+    if (reloading) {
+      reloadAgain = true
+      return reloading
+    }
+    reloading = (async () => {
+      do {
+        reloadAgain = false
+        await reload()
+      } while (reloadAgain)
+    })().finally(() => {
+      reloading = null
+    })
+    return reloading
+  }
+
+  /**
+   * Applique ce qu'un autre participant a fait. Le serveur est autoritatif : un objet n'est remplacé que par une
+   * version plus récente, et rien ne touche à un objet que nous avons des modifications en attente d'envoyer
+   * (si elles sont en conflit, la réponse du serveur recharge l'état).
+   */
+  const applyRemoteChanges = ({ created = [], updated = [], deleted = [] }) => {
+    if (syncing) {
+      buffered.push({ created, updated, deleted })
+      return
+    }
+    const pending = pendingObjectIds()
+    let next = objects.value
+    let changed = false
+
+    if (deleted.length) {
+      const gone = new Set(deleted)
+      const kept = next.filter((object) => !gone.has(object.id) && !gone.has(object.parentObjectId))
+      if (kept.length !== next.length) {
+        next = kept
+        changed = true
+      }
+    }
+    const known = new Map(next.map((object) => [object.id, object]))
+    const added = created.filter((object) => !known.has(object.id) && !removedIds.has(object.id))
+    if (added.length) {
+      next = [...next, ...added]
+      changed = true
+    }
+    if (updated.length) {
+      const fresher = new Map(
+        updated
+          .filter((object) => {
+            const mine = known.get(object.id)
+            return mine && !pending.has(object.id) && object.version > mine.version
+          })
+          .map((object) => [object.id, object]),
+      )
+      if (fresher.size) {
+        next = next.map((object) => fresher.get(object.id) ?? object)
+        changed = true
+      }
+    }
+    if (changed) objects.value = next
+  }
+
+  const onJoined = async (list) => {
+    participants.value = list
+    // Après (re)connexion : on envoie ce qui attendait, puis on reprend l'état du serveur
+    await flushAll()
+    await requestReload()
+    syncing = false
+    const replay = buffered
+    buffered = []
+    replay.forEach(applyRemoteChanges)
+  }
+
+  const onRealtimeStatus = (status) => {
+    if (status === 'online') {
+      everOnline = true
+      // Tout ce qui arrive entre la connexion et le rechargement est gardé de côté
+      syncing = true
+    }
+    // CHOIX: « hors ligne » seulement après une première connexion réussie
+    // RAISON: un serveur temps réel injoignable dès l'ouverture ne doit pas alarmer ; le tableau reste utilisable en REST
+    realtimeStatus.value = status === 'offline' && !everOnline ? 'connecting' : status
+  }
+
+  const onClosed = (reason) => {
+    closedReason.value = reason
+    failed.value = true
+    notif.notify(
+      reason === 'deleted' ? 'Ce tableau a été supprimé.' : "Vous n'avez plus accès à ce tableau.",
+      'warning',
+    )
+    disconnectRealtime()
+  }
+
+  const onRefresh = () => {
+    if (syncing) return
+    requestReload()
+  }
+
+  const onCursor = ({ userId, x, y }) => {
+    const name = participants.value.find((p) => p.userId === userId)?.name ?? ''
+    cursors.value = { ...cursors.value, [userId]: { userId, name, x, y, at: Date.now() } }
+  }
+
+  const onPresence = (list) => {
+    participants.value = list
+    const present = new Set(list.map((p) => p.userId))
+    const remaining = Object.fromEntries(Object.entries(cursors.value).filter(([id]) => present.has(Number(id))))
+    if (Object.keys(remaining).length !== Object.keys(cursors.value).length) cursors.value = remaining
+  }
+
+  /**
+   * Démarre la collaboration : suit les autres participants et reçoit leurs modifications.
+   * Sans effet s'il est déjà démarré.
+   */
+  const connectRealtime = () => {
+    if (realtime) return
+    everOnline = false
+    realtimeStatus.value = 'connecting'
+    realtime = connectWhiteboardRealtime(boardId, {
+      onStatus: onRealtimeStatus,
+      onJoined,
+      onObjects: applyRemoteChanges,
+      onRefresh,
+      onClosed,
+      onPresence,
+      onCursor,
+    })
+    cursorTimer = setInterval(() => {
+      const limit = Date.now() - CURSOR_TTL_MS
+      const alive = Object.entries(cursors.value).filter(([, cursor]) => cursor.at >= limit)
+      if (alive.length !== Object.keys(cursors.value).length) cursors.value = Object.fromEntries(alive)
+    }, 1000)
+  }
+
+  const disconnectRealtime = () => {
+    realtime?.close()
+    realtime = null
+    if (cursorTimer) clearInterval(cursorTimer)
+    cursorTimer = null
+    realtimeStatus.value = 'off'
+    participants.value = []
+    cursors.value = {}
+    syncing = false
+    buffered = []
+  }
+
+  /** Position du pointeur de l'utilisateur (coordonnées du plan), montrée aux autres participants. */
+  const sendCursor = (x, y) => realtime?.sendCursor(x, y)
+
+  const remoteCursors = computed(() => Object.values(cursors.value))
+
   const canDrawAnywhere = computed(() => zones.value.some((zone) => can(zone.id, 'create')))
 
   return {
@@ -322,6 +527,13 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
     pendingCount,
     defaultZone,
     canDrawAnywhere,
+    realtimeStatus,
+    participants,
+    remoteCursors,
+    closedReason,
+    connectRealtime,
+    disconnectRealtime,
+    sendCursor,
     can,
     canOnObject,
     zoneAt,

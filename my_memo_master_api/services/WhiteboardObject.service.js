@@ -1,6 +1,7 @@
 const { Op } = require('sequelize')
 const { WhiteboardObject, Diagramme } = require('../models/index')
 const policy = require('./WhiteboardPolicy.service')
+const realtime = require('./WhiteboardRealtime.service')
 const WhiteboardError = require('../helpers/whiteboard/WhiteboardError')
 const {
   GEOMETRY_KEYS,
@@ -79,9 +80,11 @@ class WhiteboardObjectService {
     if (context.board.archivedAt) throw reject('archived', 'Ce tableau est archivé : restaurez-le pour le modifier.', 409)
 
     const results = []
+    // Ce qui a réellement changé, publié aux autres participants une fois le lot traité (rien pour les refus ni les rejeux)
+    const changes = { created: [], updated: [], deleted: [] }
     for (const operation of operations) {
       try {
-        results.push({ operationId: operation.operationId, status: 'applied', ...(await this._applyOne(context, userId, operation)) })
+        results.push({ operationId: operation.operationId, status: 'applied', ...(await this._applyOne(context, userId, operation, changes)) })
       } catch (error) {
         if (!(error instanceof WhiteboardError)) throw error
         const result = { operationId: operation.operationId, status: 'rejected', code: error.code, message: error.message }
@@ -89,6 +92,7 @@ class WhiteboardObjectService {
         results.push(result)
       }
     }
+    realtime.publishObjectChanges(context.board.id, changes)
     return results
   }
 
@@ -96,14 +100,15 @@ class WhiteboardObjectService {
    * @param {import('./WhiteboardPolicy.service').BoardContext} context
    * @param {number} userId
    * @param {Object} operation
+   * @param {{created: Object[], updated: Object[], deleted: Object[]}} changes - complété avec ce qui est appliqué
    * @returns {Promise<{objectId: string, objectVersion?: number, duplicate?: boolean}>}
    * @throws {WhiteboardError} refus de l'opération (code machine dans `error.code`)
    * @private
    */
-  async _applyOne(context, userId, operation) {
+  async _applyOne(context, userId, operation, changes) {
     const action = REQUIRED_ACTION[operation.kind]
     if (!action) throw reject('invalid', 'Type d\'opération inconnu.')
-    if (operation.kind === 'object.create') return this._create(context, userId, operation)
+    if (operation.kind === 'object.create') return this._create(context, userId, operation, changes)
 
     const object = await WhiteboardObject.findOne({
       where: { id: operation.objectId, whiteboardId: context.board.id }
@@ -120,39 +125,42 @@ class WhiteboardObjectService {
     if (operation.kind === 'object.delete') {
       this._assertBaseVersion(object, operation.baseVersion, { optional: true })
       await object.destroy()
+      changes.deleted.push({ objectId: object.id, zoneId: object.zoneId })
       return { objectId: object.id }
     }
 
-    const changes = operation.changes
-    if (changes === null || typeof changes !== 'object' || Array.isArray(changes) || Object.keys(changes).length === 0) {
+    const patch = operation.changes
+    if (patch === null || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).length === 0) {
       throw reject('invalid', 'Les modifications sont absentes.')
     }
     const allowed = operation.kind === 'object.update' ? UPDATE_KEYS : GEOMETRY_KEYS
-    const unknown = Object.keys(changes).filter((key) => !allowed.includes(key))
+    const unknown = Object.keys(patch).filter((key) => !allowed.includes(key))
     if (unknown.length) {
       throw reject('invalid', `Champ non modifiable par cette opération : ${unknown.join(', ')}.`)
     }
     this._assertBaseVersion(object, operation.baseVersion, { optional: false })
 
     if (operation.kind === 'object.update') {
-      if (changes.payload !== undefined) validatePayload(object.type, changes.payload)
-      if (changes.style !== undefined) validateStyle(changes.style)
+      if (patch.payload !== undefined) validatePayload(object.type, patch.payload)
+      if (patch.style !== undefined) validateStyle(patch.style)
     } else {
-      validateGeometry(changes)
+      validateGeometry(patch)
     }
-    if (changes.payload !== undefined && object.type === 'mindmap') {
-      await this._assertMindmapAccess(changes.payload.idMindMap, userId)
+    if (patch.payload !== undefined && object.type === 'mindmap') {
+      await this._assertMindmapAccess(patch.payload.idMindMap, userId)
     }
 
     // CHOIX: UPDATE conditionnel sur `version` plutôt que lecture puis écriture
     // RAISON: deux modifications simultanées lisent la même version ; seule la première satisfait la clause WHERE,
     // l'autre reçoit un conflit explicite au lieu d'écraser silencieusement (CDC §8.2).
     const [updated] = await WhiteboardObject.update(
-      { ...changes, version: object.version + 1 },
+      { ...patch, version: object.version + 1 },
       { where: { id: object.id, version: object.version } }
     )
     if (updated === 0) await this._throwVersionConflict(object.id)
-    return { objectId: object.id, objectVersion: object.version + 1 }
+    const version = object.version + 1
+    changes.updated.push({ ...toDto(object), ...patch, version })
+    return { objectId: object.id, objectVersion: version }
   }
 
   /**
@@ -181,7 +189,7 @@ class WhiteboardObjectService {
    * @returns {Promise<{objectId: string, objectVersion: number, duplicate?: boolean}>}
    * @private
    */
-  async _create(context, userId, operation) {
+  async _create(context, userId, operation, changes) {
     const { objectId, zoneId, type, parentObjectId = null } = operation
     const geometry = operation.geometry ?? {}
     const style = operation.style ?? {}
@@ -224,6 +232,7 @@ class WhiteboardObjectService {
         createdBy: userId,
         ...geometry
       })
+      changes.created.push(toDto(created))
       return { objectId: created.id, objectVersion: created.version }
     } catch (error) {
       // Deux rejeux simultanés de la même création : le second perd la course sur la clé primaire.

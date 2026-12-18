@@ -10,6 +10,7 @@ const {
   ClassGroupUsers
 } = require('../models/index')
 const policy = require('./WhiteboardPolicy.service')
+const realtime = require('./WhiteboardRealtime.service')
 const WhiteboardError = require('../helpers/whiteboard/WhiteboardError')
 
 const MAX_LIST = 200
@@ -222,6 +223,8 @@ class WhiteboardService {
       else if (!context.board.visibleAt) changes.visibleAt = new Date()
     }
     await context.board.update(changes)
+    // Titre, masquage aux élèves : les participants connectés reprennent l'état du tableau
+    realtime.refreshBoard(context.board.id, 'board')
     return present(context.board, context)
   }
 
@@ -235,7 +238,10 @@ class WhiteboardService {
   async archive(id, userId) {
     const context = await policy.buildContext(id, userId)
     policy.assertManager(context)
-    if (!context.board.archivedAt) await context.board.update({ archivedAt: new Date() })
+    if (!context.board.archivedAt) {
+      await context.board.update({ archivedAt: new Date() })
+      realtime.refreshBoard(context.board.id, 'board')
+    }
     return present(context.board, context)
   }
 
@@ -249,7 +255,10 @@ class WhiteboardService {
   async restore(id, userId) {
     const context = await policy.buildContext(id, userId)
     policy.assertManager(context)
-    if (context.board.archivedAt) await context.board.update({ archivedAt: null })
+    if (context.board.archivedAt) {
+      await context.board.update({ archivedAt: null })
+      realtime.refreshBoard(context.board.id, 'board')
+    }
     return present(context.board, context)
   }
 
@@ -269,6 +278,7 @@ class WhiteboardService {
       throw new WhiteboardError(400, 'Archivez le tableau avant de le supprimer définitivement.', 'not_archived')
     }
     await context.board.destroy()
+    realtime.closeBoard(id)
   }
 
   /**

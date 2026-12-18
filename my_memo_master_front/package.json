@@ -47,6 +47,7 @@
     "pinia": "^2.3.1",
     "pinia-plugin-persistedstate": "^3.2.1",
     "serve": "^14.2.4",
+    "socket.io-client": "^4.8.4",
     "vue": "^3.5.43",
     "vue-axios": "^3.5.2",
     "vue-chartjs": "^5.3.3",
