@@ -1,9 +1,11 @@
 <template>
   <div class="bg-neutral-primary-soft block p-6 border border-default rounded-base shadow-xs hover:bg-neutral-secondary-medium hover:shadow-lg transition-all duration-200 flex flex-col h-full">
 
-    <div class="flex items-start justify-between gap-4 mb-4">
-      <h5 class="text-2xl font-semibold tracking-tight text-heading leading-8">{{ title }}</h5>
-      <div class="flex gap-2 flex-shrink-0">
+    <!-- CHOIX: l'en-tête passe à la ligne (les boutons descendent sous le titre) quand la place manque
+         RAISON: sur mobile, un titre à long mot (« Thermodynamique ») plus trois boutons d'action dépassaient de la carte -->
+    <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 mb-4">
+      <h5 class="min-w-0 flex-1 basis-40 break-words text-2xl font-semibold tracking-tight text-heading leading-8">{{ title }}</h5>
+      <div class="flex gap-2 flex-shrink-0 ml-auto">
         <slot name="actions" />
         <!-- RGAA 6.1 / 11.9 : le nom accessible cite l'élément (« Modifier Algèbre »), sinon une liste de cartes
          annonce N fois « Modifier » sans dire lequel. -->

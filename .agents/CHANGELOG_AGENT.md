@@ -14984,3 +14984,19 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Vérifié** : tests composants 102 fichiers / 1771 tests, ESLint propre, `audit:colors` à 0 ; APK code 10 installé sur le téléphone de test ; `app-release.aab` code 10 reconstruit et signé.
 **Confirmé par l'utilisateur** : le tableau blanc ne bouge plus (version 9, en-tête à largeur fixe).
 **Non vérifié** : rendu des interrupteurs sur le téléphone (capture à fournir).
+
+## 2026-12-20 (suite 4) — [FIX] Carte mentale mobile : zoom recouvert par le bouton « Outils » (versionCode 11)
+
+**Symptôme** (capture utilisateur) : sur mobile, le groupe de zoom (+ / % / − / ⟲) est caché derrière le bouton « Outils ».
+**Cause** : `.mindmap-builder__tools-toggle` est en `position: fixed; right: 16px; bottom: 16px` (z-index 43) ; `.mindmap-board__zoom` est en `position: absolute; right: 12px; bottom: 12px` dans le canevas : même coin.
+**Modifiés** (`my_memo_master_front/`) : `src/components/mindmap/MindMapBoard.vue` (`@media (max-width: 768px)` : zoom en bas à gauche) · `android/app/build.gradle` (`versionCode` 10 → 11).
+**Vérifié** : tests composants 102 fichiers / 1771 tests, ESLint propre, `audit:colors` à 0 ; APK code 11 installé sur le téléphone de test ; `app-release.aab` code 11 reconstruit et signé.
+**Non vérifié** : rendu sur le téléphone (capture à fournir) ; page de partage public (lecture seule), où le zoom passe aussi à gauche sur mobile.
+
+## 2026-12-20 (suite 5) — [FIX] Cartes de liste sur mobile : boutons d'action qui dépassent du cadre (versionCode 12)
+
+**Symptôme** (capture utilisateur, liste des cartes mentales) : sur la carte « Thermodynamique - Essentiels MPSI », les boutons (partage, modifier, supprimer) sortent du cadre à droite.
+**Cause** : dans `MenuItemComponent.vue`, le titre est un élément flex sans `min-w-0` et le bloc d'actions est `flex-shrink-0` ; un mot long (« Thermodynamique » en `text-2xl`) plus trois boutons dépassent la largeur de la carte.
+**Modifiés** (`my_memo_master_front/`) : `src/components/MenuItemComponent.vue` (en-tête `flex-wrap`, titre `min-w-0 flex-1 basis-40 break-words`, actions `ml-auto` : les boutons passent sous le titre quand la place manque ; inchangé quand ça tient) · `android/app/build.gradle` (`versionCode` 11 → 12). Le composant sert à toutes les listes (cartes mentales, matières, exercices…), qui en profitent aussi.
+**Vérifié** : tests composants 102 fichiers / 1771 tests, ESLint propre, `audit:a11y --strict` à 0 ; APK code 12 installé sur le téléphone de test ; `app-release.aab` code 12 reconstruit et signé.
+**Non vérifié** : rendu sur le téléphone (capture à fournir).

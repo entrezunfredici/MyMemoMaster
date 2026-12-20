@@ -436,6 +436,16 @@ const resetView = () => {
   cursor: not-allowed;
 }
 
+/* CHOIX: zoom en bas à gauche sur mobile
+   RAISON: le bouton « Outils » du MindMapBuilder est fixé en bas à droite de l'écran (position: fixed) et recouvrait
+           le zoom, placé au même endroit dans le canevas. */
+@media (max-width: 768px) {
+  .mindmap-board__zoom {
+    right: auto;
+    left: 12px;
+  }
+}
+
 .mindmap-board__zoom-level {
   min-width: 3.5em;
   text-align: center;
