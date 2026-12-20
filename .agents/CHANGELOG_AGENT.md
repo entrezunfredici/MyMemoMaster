@@ -14937,3 +14937,32 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Produit** : `app-release.aab` (16 Mo au lieu de 17) contenant `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, que la Play Console prend en compte toute seule ; `jar verified.`.
 **Vérifié** : les classes des plugins (`AppPlugin`, `BrowserPlugin`) et `MessageHandler.postMessage` (pont JavaScript) ne sont pas renommées ; l'APK de release obscurci installé sur l'émulateur `mmm_test` démarre sans erreur et affiche l'accueil.
 **Non vérifié** : connexion OAuth (plugins `@capacitor/browser` / `@capacitor/app`) avec le build obscurci ; appareil physique.
+
+---
+
+## 2026-12-20 — [FIX] OAuth Android : message d'échec affiché alors que la connexion a réussi
+
+**Symptôme** (téléphone réel, appli du Play Store) : après « Continuer avec Google », la page affiche « La demande de connexion est invalide ou a expiré » / « La connexion a échoué », mais la personne se retrouve connectée dans l'application.
+**Cause** : le retour OAuth arrivait deux fois (`App.getLaunchUrl` et `appUrlOpen` pour la même adresse, quand Android relance l'application par l'App Link). Le premier traitement ouvrait la session et consommait le `state` (usage unique) ; le second le trouvait absent.
+**Modifiés** (`my_memo_master_front/`) : `src/helpers/nativeOAuth.js` (`listenForOAuthReturn` mémorise la dernière adresse traitée et ignore un doublon) · `test/helpers/nativeOAuth.test.js` (+2 : doublon ignoré, nouveau retour avec un autre code traité).
+**Vérifié** : vitest nativeOAuth + OAuthCallbackPage + auth.oauth.store 36/36, ESLint propre ; sur l'émulateur `mmm_test` (build debug), un retour avec le vrai `state` et un faux code est accepté par l'application (échec uniquement à l'échange du code). Serveur de prod contrôlé : `assetlinks.json`, ConfigMap (`APP_FRONT_URL`, `CORS_ORIGIN`, ID OAuth), adresse de retour `/google/app` acceptée par Google.
+**Non vérifié** : le doublon n'a pas été reproduit sur appareil ; connexion Google réelle de bout en bout.
+**À faire** : publier une nouvelle version Android (`versionCode` 7, `npm run build:mobile:prod`, `gradlew bundleRelease`) ; le correctif est dans le front embarqué, pas côté serveur.
+
+**Build livré (2026-12-20)** : `android/app/build.gradle` `versionCode` 6 → 7 (`versionName` reste 1.4) ; `npm run build:mobile:prod` puis `gradlew bundleRelease` → `my_memo_master_front/android/app/build/outputs/bundle/release/app-release.aab` (16 Mo), `jar verified.`, contient `proguard.map` et le correctif dans le JS embarqué. Reste : envoi sur la Play Console et test sur téléphone.
+
+## 2026-12-20 (suite) — [FIX] OAuth Android : échange idempotent par code (versionCode 8)
+
+**Constat** : avec la version 7 (dédoublonnage des adresses de retour), le message « La demande de connexion est invalide ou a expiré » s'affichait encore dans l'application, après le passage dans Chrome, alors que la session était ouverte. Le doublon d'adresse n'était donc pas la seule cause : la page de retour peut se monter deux fois (la mise en page de `App.vue` change selon la route, la session s'ouvre pendant l'échange), et le second montage trouvait le `state` déjà consommé.
+**Modifiés** (`my_memo_master_front/`) : `src/stores/auth.js` (`completeOAuth` mémorise `{ code, promise }` par store dans un `WeakMap` ; un second appel avec le même code reçoit le résultat du premier ; l'ancien corps est dans `_finishOAuth`) · `test/stores/auth.oauth.store.test.js` (+2 : même code envoyé deux fois en parallèle puis en retard = un seul échange et aucune erreur ; nouveau code = nouvel échange) · `android/app/build.gradle` (`versionCode` 7 → 8).
+**Vérifié** : vitest stores + nativeOAuth + composants 147 fichiers / 2466 tests, ESLint propre ; `app-release.aab` (16 Mo) reconstruit, `jar verified.`, `proguard.map` présent, correctifs présents dans le JS embarqué.
+**Non vérifié** : le second montage de la page n'a pas été reproduit sur appareil ; connexion Google réelle de bout en bout.
+**Dette** : cause exacte du double montage non identifiée (le correctif la rend sans effet, il ne la supprime pas).
+
+## 2026-12-20 (fin) — [FIX] OAuth Android : cause réelle trouvée, connexion Google validée sur téléphone
+
+**Cause réelle** : le téléphone de test (Samsung SM_A226B, Android 13) avait encore la **1.3 (code 4)** du Play Store, mise à jour le 12/12 ; elle n'a ni l'intent-filter de l'App Link ni le code OAuth Android du 15/12 (`pm get-app-links` vide, le lien s'ouvrait dans Chrome). Les versions 5 à 8 n'avaient jamais été installées dessus. Les tests précédents ne portaient donc pas sur le correctif.
+**Action** : APK de release signé avec la clé d'envoi (`assembleRelease`, `versionCode` 8, empreinte `B7:9E:58…`) installé par adb après désinstallation de la 1.3. Android marque `app.my-memo-master.com` comme `verified`.
+**Vérifié** : connexion Google réussie sur le téléphone, sans message d'échec (confirmé par l'utilisateur).
+**Non établi** : les deux correctifs de la journée (dédoublonnage des adresses de retour dans `nativeOAuth.js`, `completeOAuth` idempotent par code) n'ont pas été testés séparément de la mise à jour ; ils restent utiles contre un double traitement mais leur nécessité n'est pas démontrée.
+**Reste** : envoyer `app-release.aab` (code 8) sur la Play Console et vérifier qu'il arrive sur les téléphones ; quand le Play Store propose la 1.4, désinstaller la version installée par adb (signature différente) avant de la réinstaller depuis le Play Store.

@@ -6202,3 +6202,19 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : `minifyEnabled true` + `shrinkResources true` avec `proguard-android-optimize.txt` ; numéros de ligne conservés (`-keepattributes SourceFile,LineNumberTable`, `-renamesourcefileattribute SourceFile`). Aucune règle propre au projet : Capacitor et ses plugins fournissent leurs règles (`consumerProguardFiles`), et les méthodes `@JavascriptInterface` sont gardées par les règles par défaut. AGP glisse le `mapping.txt` dans le `.aab`, rien à envoyer à la main.
 **Alternative écartée** : laisser R8 désactivé et ignorer l'avertissement (non bloquant, mais traces de plantage moins lisibles et appli plus lourde) ; envoyer un `mapping.txt` vide.
 **Conséquences** : tout nouveau plugin Capacitor/Cordova doit être testé en build release (un plugin sans règles R8 peut casser à l'exécution sans erreur au build) ; garder `app/build/outputs/mapping/release/mapping.txt` de chaque version envoyée n'est pas nécessaire (il est dans le `.aab`).
+
+---
+
+## [2026-12-20] OAuth Android : un retour d'App Link n'est traité qu'une fois
+
+**Contexte** : sur appareil réel, la connexion réussissait mais un message d'échec s'affichait en plus. Android peut livrer la même adresse de retour par `getLaunchUrl` et par `appUrlOpen` (application relancée par le lien), et le `state` OAuth est à usage unique.
+**Décision** : `listenForOAuthReturn` retient la dernière adresse traitée et ignore une adresse identique. Un nouveau retour (autre `code`) reste traité.
+**Alternative écartée** : ne plus appeler `getLaunchUrl` (casserait le cas où l'application est tuée pendant la connexion et relancée par le lien) ; rendre le `state` réutilisable (affaiblit la protection contre le rejeu).
+**Conséquences** : le correctif est dans le front embarqué dans l'application, il faut donc publier une nouvelle version Android pour qu'il atteigne les téléphones.
+
+## [2026-12-20] OAuth Android : `completeOAuth` idempotent par code d'autorisation
+
+**Contexte** : malgré le dédoublonnage des adresses de retour, la page de retour OAuth pouvait encore appeler `completeOAuth` deux fois dans l'application. Le premier appel ouvrait la session et consommait le `state` (usage unique), le second affichait une erreur trompeuse.
+**Décision** : `completeOAuth` mémorise, par store, le dernier `code` traité et sa promesse (`WeakMap`) ; un appel avec le même `code` renvoie la même promesse, sans second échange ni notification. Un autre `code` relance un échange complet.
+**Alternative écartée** : empêcher le double montage de la page (cause non identifiée, dépend de `App.vue` et du routeur) ; rendre le `state` réutilisable (affaiblit la protection contre le rejeu) ; masquer l'erreur si la session est ouverte (cache aussi de vrais échecs).
+**Conséquences** : un code d'autorisation étant à usage unique côté fournisseur, un second échange avec le même code ne pouvait de toute façon pas réussir. Un nouvel essai de connexion produit un nouveau code, donc n'est pas bloqué.

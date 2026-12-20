@@ -128,6 +128,41 @@ describe('useAuthStore — connexion OAuth', () => {
       expect(localStorage.getItem('oauthState')).toBeNull()
     })
 
+    it('même code envoyé deux fois (page montée deux fois) - un seul échange, même résultat, aucune erreur', async () => {
+      sessionStorage.setItem('oauthState', 'st')
+      mockPost.mockResolvedValueOnce({ status: 200, data: { token: fakeJwt(7), refreshToken: 'rt' } })
+      mockGet.mockResolvedValue({ status: 200, data: { userId: 7, name: 'Bob' } })
+      const store = useAuthStore()
+
+      const [first, second] = await Promise.all([
+        store.completeOAuth('google', 'code', 'st', '/'),
+        store.completeOAuth('google', 'code', 'st', '/'),
+      ])
+
+      expect(first).toBe(true)
+      expect(second).toBe(true)
+      expect(mockPost).toHaveBeenCalledTimes(1)
+      const errorToasts = () => mockNotify.mock.calls.filter(([, type]) => type === 'error')
+      expect(errorToasts()).toHaveLength(0)
+      // appel tardif, après la fin du premier : même résultat
+      expect(await store.completeOAuth('google', 'code', 'st', '/')).toBe(true)
+      expect(mockPost).toHaveBeenCalledTimes(1)
+      expect(errorToasts()).toHaveLength(0)
+    })
+
+    it('nouveau code après un échange - nouvel échange', async () => {
+      sessionStorage.setItem('oauthState', 'st')
+      mockPost.mockResolvedValueOnce({ status: 400, data: {} })
+      const store = useAuthStore()
+      expect(await store.completeOAuth('google', 'c1', 'st', '/')).toBe(false)
+
+      sessionStorage.setItem('oauthState', 'st2')
+      mockPost.mockResolvedValueOnce({ status: 200, data: { token: fakeJwt(7), refreshToken: 'rt' } })
+      mockGet.mockResolvedValue({ status: 200, data: { userId: 7, name: 'Bob' } })
+      expect(await store.completeOAuth('google', 'c2', 'st2', '/')).toBe(true)
+      expect(mockPost).toHaveBeenCalledTimes(2)
+    })
+
     it('state différent de celui mémorisé - refuse sans appeler l’API', async () => {
       sessionStorage.setItem('oauthState', 'attendu')
       const store = useAuthStore()

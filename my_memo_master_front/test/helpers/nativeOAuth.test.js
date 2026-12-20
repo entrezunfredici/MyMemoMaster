@@ -140,6 +140,24 @@ describe('nativeOAuth', () => {
       expect(router.replace).toHaveBeenCalledTimes(1)
     })
 
+    it('même retour reçu par le lancement ET par appUrlOpen - traité une seule fois', async () => {
+      setNative(true)
+      mockGetLaunchUrl.mockResolvedValue({ url: RETURN_URL })
+      const router = { replace: vi.fn() }
+      await listenForOAuthReturn(router)
+      mockAddListener.mock.calls[0][1]({ url: RETURN_URL })
+      expect(router.replace).toHaveBeenCalledTimes(1)
+    })
+
+    it('nouveau retour (autre code) - traité', async () => {
+      setNative(true)
+      mockGetLaunchUrl.mockResolvedValue({ url: RETURN_URL })
+      const router = { replace: vi.fn() }
+      await listenForOAuthReturn(router)
+      mockAddListener.mock.calls[0][1]({ url: RETURN_URL.replace('code=c1', 'code=c2') })
+      expect(router.replace).toHaveBeenCalledTimes(2)
+    })
+
     it('adresse sans rapport - aucune navigation', async () => {
       setNative(true)
       mockGetLaunchUrl.mockResolvedValue({ url: 'https://app.my-memo-master.com/flashcards' })

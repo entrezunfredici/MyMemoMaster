@@ -9,6 +9,9 @@ import { missingsElementsPassword } from '@/helpers/functions.js'
 import { useGuidedTourStore } from '@/stores/guidedTour'
 import { useBadgesStore } from '@/stores/badges'
 
+// Échange OAuth en cours ou terminé, par store : { code, promise } (voir `completeOAuth`)
+const oauthCompletions = new WeakMap()
+
 const decodeJwtPayload = (token) => {
   try {
     return JSON.parse(atob(token.split('.')[1]))
@@ -299,6 +302,18 @@ export const useAuthStore = defineStore('auth', {
      * @returns {Promise<true|false|'twoFactor'>}
      */
     async completeOAuth(provider, code, state, redirect) {
+      // CHOIX: un même code n'est échangé qu'une fois ; un second appel reçoit le résultat du premier
+      // RAISON: dans l'application, la page de retour peut se monter deux fois (App Link reçu deux fois, changement
+      //         de mise en page pendant l'échange). Le second appel trouvait le `state` déjà consommé et affichait
+      //         « invalide ou a expiré » alors que le premier avait ouvert la session.
+      const previous = oauthCompletions.get(this)
+      if (code && previous?.code === code) return previous.promise
+      const promise = this._finishOAuth(provider, code, state, redirect)
+      oauthCompletions.set(this, { code, promise })
+      return promise
+    },
+
+    async _finishOAuth(provider, code, state, redirect) {
       const expectedState = takeOAuthState()
       if (!code || !state || !expectedState || state !== expectedState) {
         notif.notify('La demande de connexion est invalide ou a expiré. Veuillez réessayer.', 'error')

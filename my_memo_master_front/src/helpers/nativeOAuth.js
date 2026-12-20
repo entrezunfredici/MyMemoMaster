@@ -97,9 +97,17 @@ export const parseOAuthReturnUrl = (url) => {
 export const listenForOAuthReturn = async (router) => {
   if (!isNativeApp()) return
 
+  // CHOIX: un même retour n'est traité qu'une fois
+  // RAISON: quand Android relance l'application par l'App Link, la même adresse arrive par `getLaunchUrl` ET par
+  //         `appUrlOpen` ; le second traitement trouvait le `state` déjà consommé par le premier (connexion réussie)
+  //         et affichait « La demande de connexion est invalide ou a expiré ».
+  let lastHandledUrl = null
   const openReturn = (url) => {
+    if (url === lastHandledUrl) return
     const target = parseOAuthReturnUrl(url)
-    if (target) router.replace(target)
+    if (!target) return
+    lastHandledUrl = url
+    router.replace(target)
   }
 
   await App.addListener('appUrlOpen', ({ url }) => openReturn(url))
