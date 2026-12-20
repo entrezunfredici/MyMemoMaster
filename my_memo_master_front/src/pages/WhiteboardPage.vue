@@ -24,7 +24,10 @@
         >
           Droits de la classe
         </button>
-        <p class="text-sm text-dark/70" role="status" data-testid="whiteboard-save-state">
+        <!-- CHOIX: largeur fixe, sans retour à la ligne
+             RAISON: « Enregistrement… » (à chaque trait) est plus long que « Enregistré » ; sur un écran étroit,
+             l'en-tête changeait de hauteur à chaque trait et le canvas montait puis descendait sous le stylet -->
+        <p class="min-w-[8.5rem] whitespace-nowrap text-right text-sm text-dark/70" role="status" data-testid="whiteboard-save-state">
           {{ saveLabel }}
         </p>
       </div>

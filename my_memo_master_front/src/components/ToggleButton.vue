@@ -36,6 +36,9 @@ function toggle(event) {
   display: inline-block;
   width: 60px;
   height: 34px;
+  /* CHOIX: ne jamais rétrécir
+     RAISON: placé à côté d'un texte d'aide long dans un conteneur flex (écran étroit), il était écrasé et coupé */
+  flex-shrink: 0;
 }
 
 .switch input {

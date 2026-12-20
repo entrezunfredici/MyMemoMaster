@@ -33,7 +33,7 @@
       </fieldset>
 
       <div v-for="row in TOGGLES" :key="row.key" class="flex items-start justify-between gap-4">
-        <div>
+        <div class="min-w-0">
           <p class="font-semibold">{{ row.label }}</p>
           <p class="text-sm text-dark/70">{{ row.help }}</p>
         </div>

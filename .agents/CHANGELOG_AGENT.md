@@ -14966,3 +14966,21 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Vérifié** : connexion Google réussie sur le téléphone, sans message d'échec (confirmé par l'utilisateur).
 **Non établi** : les deux correctifs de la journée (dédoublonnage des adresses de retour dans `nativeOAuth.js`, `completeOAuth` idempotent par code) n'ont pas été testés séparément de la mise à jour ; ils restent utiles contre un double traitement mais leur nécessité n'est pas démontrée.
 **Reste** : envoyer `app-release.aab` (code 8) sur la Play Console et vérifier qu'il arrive sur les téléphones ; quand le Play Store propose la 1.4, désinstaller la version installée par adb (signature différente) avant de la réinstaller depuis le Play Store.
+
+## 2026-12-20 (suite 2) — [FIX] Tableau blanc mobile : le canvas montait et descendait pendant le tracé (versionCode 9)
+
+**Symptôme** (application Android) : en écrivant sur le tableau, la zone de dessin monte et descend.
+**Cause probable (non reproduite sur appareil)** : le texte d'état de l'en-tête (`whiteboard-save-state`) alterne à chaque trait entre « Enregistrement… » et « Enregistré » ; le premier est plus long. L'en-tête est en `flex-wrap` : sur un écran étroit il change de nombre de lignes, donc de hauteur, et le canvas (`flex-1`) se décale.
+**Modifié** (`my_memo_master_front/`) : `src/pages/WhiteboardPage.vue` (texte d'état en `min-w-[8.5rem] whitespace-nowrap text-right` : largeur constante, plus de retour à la ligne) · `android/app/build.gradle` (`versionCode` 8 → 9).
+**Vérifié** : WhiteboardPage.test.js 21/21, ESLint propre, `audit:a11y --strict` à 0, `app-release.aab` code 9 reconstruit.
+**Non vérifié** : le correctif sur téléphone ; aucun test automatisé ne mesure la hauteur de l'en-tête (jsdom ne calcule pas la mise en page).
+**Piste restante si le défaut persiste** : la page fait `h-[calc(100vh-2rem)]` dans la mise en page mobile (en-tête + `pb-[75px]` + barre de navigation), donc plus haute que l'écran et défilable ; passer à une hauteur calculée sur la zone visible.
+
+## 2026-12-20 (suite 3) — [FIX] Réglages mobiles : interrupteurs écrasés à côté des textes d'aide (versionCode 10)
+
+**Symptôme** (capture utilisateur, Réglages de gamification sur l'application) : les interrupteurs de droite sont coupés (demi-cercle).
+**Cause** : `.switch` (60 px) est un élément flex qui peut rétrécir ; avec un texte d'aide long sur écran étroit, il était écrasé.
+**Modifiés** (`my_memo_master_front/`) : `src/components/ToggleButton.vue` (`flex-shrink: 0` sur `.switch` : vaut aussi pour mode sombre et alertes de `SettingsPage.vue`) · `src/components/badges/GamificationSettings.vue` (`min-w-0` sur le bloc de texte, pour qu'il se replie au lieu de pousser l'interrupteur) · `android/app/build.gradle` (`versionCode` 9 → 10).
+**Vérifié** : tests composants 102 fichiers / 1771 tests, ESLint propre, `audit:colors` à 0 ; APK code 10 installé sur le téléphone de test ; `app-release.aab` code 10 reconstruit et signé.
+**Confirmé par l'utilisateur** : le tableau blanc ne bouge plus (version 9, en-tête à largeur fixe).
+**Non vérifié** : rendu des interrupteurs sur le téléphone (capture à fournir).
