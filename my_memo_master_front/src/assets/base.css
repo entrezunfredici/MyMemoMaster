@@ -240,34 +240,20 @@
     background-color: rgb(var(--danger)) !important;
 }
 
-/* Fonts */
+/* Fonts
+   Roboto (texte courant), Inter (titres) et Fira Code (code) sont auto-hébergées
+   via @fontsource, importées dans main.js. Les noms de famille ci-dessous doivent
+   correspondre exactement à ceux déclarés par ces paquets. */
 
-@font-face {
-    font-family: 'neue-haas-grotesk-bold';
-    src: url('/fonts/neue-haas-grotesk/NHaasGroteskDSPro-75Bd.otf') format('opentype');
+.title-font {
+    font-family: 'Inter Variable', 'Inter', 'Roboto', sans-serif;
+    font-optical-sizing: auto;
 }
 
-@font-face {
-    font-family: 'neue-haas-grotesk-regular';
-    src: url('/fonts/neue-haas-grotesk/NHaasGroteskTXPro-55Rg.otf') format('opentype');
-}
-
-.neue-haas-grotesk-r {
-    font-family: 'neue-haas-grotesk-regular';
+.subtitle-font {
+    font-family: 'Inter Variable', 'Inter', 'Roboto', sans-serif;
+    font-optical-sizing: auto;
     letter-spacing: 1.5px;
-}
-
-.neue-haas-grotesk-b {
-    font-family: 'neue-haas-grotesk-bold';
-}
-
-@font-face {
-    font-family: 'compita-medium';
-    src: url('/fonts/compita/Fontspring-DEMO-compita-medium.otf') format('opentype');
-}
-
-.compita-medium-font {
-    font-family: 'compita-medium';
 }
 
 /* Bases styles */
@@ -286,7 +272,7 @@ body {
     min-height: 100vh;
     transition: color 0.5s, background-color 0.5s;
     line-height: 1.6;
-    font-family: "compita-medium-font", "Roboto", sans-serif;
+    font-family: "Roboto", sans-serif;
     font-size: 15px;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;

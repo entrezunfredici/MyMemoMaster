@@ -82,7 +82,7 @@
 
     <div class="flex-1">
       <header class="mt-20 lg:mt-16 xl:mt-12 mb-3 flex items-start justify-between pr-4">
-        <h1 class="text-primary text-[3rem] lg:text-[4rem] xl:text-[4rem] neue-haas-grotesk-b font-bold">{{
+        <h1 class="text-primary text-[3rem] lg:text-[4rem] xl:text-[4rem] title-font font-bold">{{
           route.meta.title }}</h1>
         <div class="mt-3 flex items-center gap-3">
           <StreakFlame />
@@ -100,7 +100,7 @@
   <!-- MOBIL LAYOUT -->
   <div v-else-if="isMobile()" class="min-h-screen">
     <header class="m-4 flex items-center justify-between">
-      <h1 class="text-primary text-[2rem] neue-haas-grotesk-b font-bold">{{
+      <h1 class="text-primary text-[2rem] title-font font-bold">{{
         route.meta.title }}</h1>
       <div class="flex items-center gap-2">
         <StreakFlame />

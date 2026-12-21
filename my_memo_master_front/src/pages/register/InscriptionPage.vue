@@ -3,7 +3,7 @@
     title="Inscription"
     image-src="/inscription.png"
     image-alt="Inscription"
-    title-class="md:text-[3rem] neue-haas-grotesk-font"
+    title-class="md:text-[3rem] title-font"
   >
     <form @submit.prevent="submitForm" class="w-full max-w-md mt-6">
       <div class="mb-4">

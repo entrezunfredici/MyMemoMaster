@@ -76,7 +76,7 @@
 }
 
 .mindmap-node .mindmap-node__content {
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter Variable', 'Inter', sans-serif;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -189,7 +189,7 @@
   border: 1.5px solid rgb(var(--sky-400-rgb) / 0.7);
   border-radius: 6px;
   color: var(--slate-100);
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter Variable', 'Inter', sans-serif;
   outline: none;
   resize: none;
   box-sizing: border-box;

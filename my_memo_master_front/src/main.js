@@ -1,6 +1,11 @@
 // Police auto-hébergée (remplace le CDN Google Fonts : pas d'appel externe — RGPD, offline PWA)
 import '@fontsource/roboto/400.css'
 import '@fontsource/roboto/700.css'
+// Titres : Inter avec l'axe de taille optique (opsz) : le navigateur passe seul
+// sur la coupe Display aux grandes tailles (font-optical-sizing: auto).
+import '@fontsource-variable/inter/opsz.css'
+// Code (interpréteur, palette de carte mentale)
+import '@fontsource/fira-code/400.css'
 
 import './assets/base.css'
 import './assets/main.css'

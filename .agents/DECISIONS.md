@@ -6218,3 +6218,12 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : `completeOAuth` mémorise, par store, le dernier `code` traité et sa promesse (`WeakMap`) ; un appel avec le même `code` renvoie la même promesse, sans second échange ni notification. Un autre `code` relance un échange complet.
 **Alternative écartée** : empêcher le double montage de la page (cause non identifiée, dépend de `App.vue` et du routeur) ; rendre le `state` réutilisable (affaiblit la protection contre le rejeu) ; masquer l'erreur si la session est ouverte (cache aussi de vrais échecs).
 **Conséquences** : un code d'autorisation étant à usage unique côté fournisseur, un second échange avec le même code ne pouvait de toute façon pas réussir. Un nouvel essai de connexion produit un nouveau code, donc n'est pas bloqué.
+
+---
+
+## [2026-12-21] Polices : uniquement des polices libres auto-hébergées via @fontsource
+
+**Contexte** : le front servait Compita (version de démonstration Fontspring, non rendue à cause d'un nom de famille erroné) et Neue Haas Grotesk (commerciale, 22 graisses servies pour 2 utilisées, licence web et application non établie). Fira Code et Inter étaient demandées sans être chargées.
+**Décision** : texte courant en Roboto (inchangé) ; titres en Inter, paquet `@fontsource-variable/inter` avec l'axe de taille optique (`opsz.css`) pour que les grands titres utilisent la coupe Display (`font-optical-sizing: auto`) ; code en Fira Code (`@fontsource/fira-code`, graisse 400). Les titres passent par deux classes au nom neutre, `title-font` et `subtitle-font`, définies dans `base.css`, pour qu'un prochain changement de police ne touche qu'un fichier.
+**Alternative écartée** : garder Neue Haas (exige une licence couvrant web + application, et de ne servir que 2 graisses) ; Schibsted Grotesk ou Hanken Grotesk (possibles en repli si le rendu d'Inter ne convient pas, non comparées) ; deux paquets Inter statiques texte + Display (deux chargements au lieu d'un).
+**Conséquences** : toute police doit venir d'un paquet `@fontsource` importé dans `main.js` ; le nom dans `font-family` doit être exactement celui du `@font-face` du paquet (`'Inter Variable'`, pas `'Inter'`). Aucun fichier de police dans `public/`.

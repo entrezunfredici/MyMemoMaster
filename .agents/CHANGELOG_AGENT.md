@@ -99,6 +99,7 @@
 | Jobs (fifo.cron.js) | Stable | init |
 | Front — Auth (login, register) | Stable — M-05.09c : AuthFormLayout.vue composant layout partagé (4 pages auth refactorisées) | 2026-06-16 |
 | Front — HomePage | Stable | init |
+| Front — Polices | Roboto (texte), Inter variable avec taille optique (titres), Fira Code (code), toutes via `@fontsource` ; Compita et Neue Haas Grotesk retirées le 2026-12-21 | 2026-12-21 |
 | Front — FlashcardsPage | Stable — [IMP] 2026-08-31 : redirection auto vers gestion des cartes après création d'un système | 2026-06-21 |
 | Front — ExercisesPage / ExerciseDetailPage | Stable — M-06.08/M-06.09 : créateur + éditeur + player (4 types) + correction server-side + scores/historique livrés | 2026-06-21 |
 | Front — ItemListLayout.vue | Stable — composant layout partagé (recherche, filtre sujet, grille, états) | 2026-06-21 |
@@ -15000,3 +15001,25 @@ Routes : `POST /diagrammes/:id/partage` (propriétaire, renvoie `{ shareToken }`
 **Modifiés** (`my_memo_master_front/`) : `src/components/MenuItemComponent.vue` (en-tête `flex-wrap`, titre `min-w-0 flex-1 basis-40 break-words`, actions `ml-auto` : les boutons passent sous le titre quand la place manque ; inchangé quand ça tient) · `android/app/build.gradle` (`versionCode` 11 → 12). Le composant sert à toutes les listes (cartes mentales, matières, exercices…), qui en profitent aussi.
 **Vérifié** : tests composants 102 fichiers / 1771 tests, ESLint propre, `audit:a11y --strict` à 0 ; APK code 12 installé sur le téléphone de test ; `app-release.aab` code 12 reconstruit et signé.
 **Non vérifié** : rendu sur le téléphone (capture à fournir).
+
+## 2026-12-21 — [REF] Polices : retrait de Compita et Neue Haas, Inter pour les titres, Fira Code chargée
+
+**Contexte** : audit des polices. Compita n'était jamais rendue (le `body` demandait `compita-medium-font`, nom de la classe CSS et non de la famille déclarée `compita-medium`) et les fichiers servis étaient les versions de démonstration Fontspring. Neue Haas Grotesk est une police commerciale ; seules 2 de ses 22 graisses étaient utilisées. Les titres des pages Connexion, Inscription et retour OAuth demandaient la classe `neue-haas-grotesk-font`, qui n'existait pas : ils s'affichaient en Roboto. Fira Code et Inter étaient demandées par le CSS sans être chargées : le rendu dépendait des polices installées sur l'appareil.
+**Supprimés** : `my_memo_master_front/public/fonts/` (12 fichiers Compita, 22 fichiers Neue Haas Grotesk). Les copies générées (`dist/fonts`, `android/app/src/main/assets/public/fonts`, `android/app/build/…`) ont aussi été effacées en local ; elles ne reviendront pas au prochain `npm run build` + `cap sync`.
+**Modifiés** (`my_memo_master_front/`) :
+- `package.json` / `package-lock.json` : **deux dépendances ajoutées**, `@fontsource-variable/inter` ^5.3.2 et `@fontsource/fira-code` ^5.3.1 (OFL, auto-hébergées comme Roboto).
+- `src/main.js` : import de `@fontsource-variable/inter/opsz.css` (axes graisse + taille optique) et de `@fontsource/fira-code/400.css`.
+- `src/assets/base.css` : `@font-face` Compita et Neue Haas retirés ; classes `neue-haas-grotesk-b` → `title-font`, `neue-haas-grotesk-r` → `subtitle-font` (garde l'espacement de 1,5 px) ; `body` en `"Roboto", sans-serif`.
+- `src/App.vue` (2 titres `title-font`), `CreateTestPage.vue`, `FlashcardsSessionPage.vue`, `OnboardingPage.vue` (`subtitle-font`), `login/ConnexionPage.vue`, `login/OAuthCallbackPage.vue`, `register/InscriptionPage.vue` (`neue-haas-grotesk-font` cassé → `title-font`).
+- `src/components/mindmap/node/node.css` : `'Inter Variable', 'Inter', sans-serif` (nom de famille déclaré par le paquet).
+**Changement visuel attendu** : titres en Inter au lieu de Neue Haas (un peu plus larges et plus ronds) ; titres des 3 pages d'authentification en Inter au lieu de Roboto ; code en Fira Code sur tous les appareils ; nœuds de carte mentale en Inter partout. Le texte courant ne change pas (Compita n'était pas rendue).
+**Vérifié** : `npm run build` (fichiers `inter-*-opsz-*.woff2` et `fira-code-*` dans `dist/assets`, plus de `dist/fonts`), ESLint propre sur les fichiers modifiés, Vitest 210 fichiers / 3494 tests.
+**Non vérifié** : rendu à l'écran, en particulier le grand titre d'`App.vue` en 4rem (comparaison à faire avant validation ; repli possible : Schibsted Grotesk ou Hanken Grotesk). Application Android à reconstruire (`build` + `cap sync`) pour que les polices changent sur téléphone.
+**Dette / point d'attention** : les fichiers Compita (démo) et Neue Haas restent dans l'historique Git ; si le dépôt devient public, il faudrait réécrire l'historique pour les en retirer.
+
+## 2026-12-21 (suite) — [IMP] Application Android : nouvelles polices embarquées (versionCode 13)
+
+**Modifié** : `my_memo_master_front/android/app/build.gradle` (`versionCode` 12 → 13, `versionName` reste 1.4) ; `android/app/src/main/assets/` régénéré par `cap sync`.
+**Produit** : `npm run build:mobile:prod` puis `gradlew bundleRelease assembleRelease` → `android/app/build/outputs/bundle/release/app-release.aab` (15 Mo, `jar verified.`) et `android/app/build/outputs/apk/release/app-release.apk`. Le bundle ne contient plus aucun `.otf` (Compita, Neue Haas) ; il embarque Inter (opsz) et Fira Code.
+**Licences** : les fichiers retirés indiquaient « FONTSPRING DEMO » (Compita) et une licence Linotype limitée au poste de travail, sans copie ni distribution (Neue Haas). Aucune preuve de licence web ou application dans le dépôt. Les versions jusqu'au code 12 publiées sur le Play Store contiennent encore ces fichiers.
+**Non fait** : installation sur téléphone (aucun appareil branché en adb) ; envoi sur la Play Console.

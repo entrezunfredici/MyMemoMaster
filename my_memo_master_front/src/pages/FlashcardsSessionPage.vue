@@ -14,7 +14,7 @@
           >
             ← Retour
           </button>
-          <h4 class="order-last md:order-none basis-full md:basis-auto text-primary text-lg md:text-2xl neue-haas-grotesk-r font-semibold">
+          <h4 class="order-last md:order-none basis-full md:basis-auto text-primary text-lg md:text-2xl subtitle-font font-semibold">
             Session : {{ systemStore.system.name || '...' }}
           </h4>
           <span class="shrink-0 whitespace-nowrap text-sm font-bold text-primary bg-primary/10 px-3 py-1 rounded-full">

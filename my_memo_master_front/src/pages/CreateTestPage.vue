@@ -2,7 +2,7 @@
   <div class="grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-1 gap-1.5 bg-primary rounded-[10px] p-1.5">
     <section class="order-2 lg:order-1 p-5 bg-light rounded-[7px]">
       <div class="w-full">
-        <h4 class="text-primary text-2xl neue-haas-grotesk-r font-semibold pb-4">
+        <h4 class="text-primary text-2xl subtitle-font font-semibold pb-4">
           Quizz Name
         </h4>
 
@@ -66,7 +66,7 @@
         </div>
 
         <div class="border-4 border-primary rounded-lg px-8 py-4 mt-6">
-          <h4 class="text-primary text-xl neue-haas-grotesk-r font-semibold pb-4">
+          <h4 class="text-primary text-xl subtitle-font font-semibold pb-4">
             Questions récap
           </h4>
           <div class="flex flex-col gap-4">
@@ -87,7 +87,7 @@
     </section>
     <section class="order-1 lg:order-2 p-5 bg-light rounded-[7px]">
       <div class="w-full">
-        <h4 class="text-primary text-2xl neue-haas-grotesk-r font-semibold pb-4">
+        <h4 class="text-primary text-2xl subtitle-font font-semibold pb-4">
           Preview
         </h4>
       </div>

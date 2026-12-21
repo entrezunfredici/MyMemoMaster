@@ -234,6 +234,7 @@ Règles :
 | App mobile (Android) | @capacitor/core + @capacitor/android + @capacitor/cli (MIT) - voir DECISIONS 2026-10-12 ; @capacitor/browser + @capacitor/app (MIT, connexion OAuth dans l'application) - voir DECISIONS 2026-12-15 |
 | Math front | katex (rendu lecture seule — MathJax écarté) + mathlive (éditeur WYSIWYG, chargé lazy — voir DECISIONS 2026-07-19) |
 | Graphiques front | chart.js + vue-chartjs |
+| Polices front | @fontsource/roboto (texte) + @fontsource-variable/inter (titres) + @fontsource/fira-code (code), toutes OFL et auto-hébergées — voir DECISIONS 2026-12-21 |
 | Tableau blanc front (canvas) | konva (MIT, utilisé directement, sans `vue-konva` — voir DECISIONS 2026-12-14) |
 | Visite guidée front (onboarding) | driver.js (MIT) |
 | Accessibilité (tests front) | axe-core (dev) + @playwright/test + @axe-core/playwright (dev, audit de contraste RGAA 3.2 en navigateur réel — voir DECISIONS 2026-08-29) |

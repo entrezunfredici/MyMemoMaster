@@ -1,5 +1,5 @@
 <template>
-  <AuthFormLayout title="Connexion" title-class="md:text-[3rem] neue-haas-grotesk-font">
+  <AuthFormLayout title="Connexion" title-class="md:text-[3rem] title-font">
     <div class="w-full max-w-md mt-6 text-center" role="status" aria-live="polite">
       <template v-if="outsideApp">
         <p class="text-gray-700">
