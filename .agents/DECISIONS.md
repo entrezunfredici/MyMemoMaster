@@ -6227,3 +6227,26 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : texte courant en Roboto (inchangé) ; titres en Inter, paquet `@fontsource-variable/inter` avec l'axe de taille optique (`opsz.css`) pour que les grands titres utilisent la coupe Display (`font-optical-sizing: auto`) ; code en Fira Code (`@fontsource/fira-code`, graisse 400). Les titres passent par deux classes au nom neutre, `title-font` et `subtitle-font`, définies dans `base.css`, pour qu'un prochain changement de police ne touche qu'un fichier.
 **Alternative écartée** : garder Neue Haas (exige une licence couvrant web + application, et de ne servir que 2 graisses) ; Schibsted Grotesk ou Hanken Grotesk (possibles en repli si le rendu d'Inter ne convient pas, non comparées) ; deux paquets Inter statiques texte + Display (deux chargements au lieu d'un).
 **Conséquences** : toute police doit venir d'un paquet `@fontsource` importé dans `main.js` ; le nom dans `font-family` doit être exactement celui du `@font-face` du paquet (`'Inter Variable'`, pas `'Inter'`). Aucun fichier de police dans `public/`.
+
+---
+
+## [2026-12-25] `jsdom` 29 en devDependency (pas `npm audit fix --force`)
+
+**Contexte** : `parse5` ≤ 8.1.0 (alerte haute) arrivait par `jsdom` 25, déclaré en dépendance de production alors que seul Vitest l'utilise. `npm audit fix --force` installait `jsdom` 31.3.0.
+**Décision** : passer `jsdom` en `devDependencies` et le monter en 29.1.1, qui accepte `parse5` 8.1.1 et Node ≥ 22.13.
+**Alternative écartée** : déplacer `jsdom` sans le monter (l'audit CI passerait, la faille resterait dans l'outillage) ; `jsdom` 31 (exige Node ≥ 22.22.2 ou ≥ 24.15) ; `overrides` de `parse5` 8 sous `jsdom` 25 (hors de la plage prévue).
+**Conséquences** : dans les tests, `trigger('pointerdown', { shiftKey: true })` lève une TypeError (`@vue/test-utils` 2.5.1 et 2.6.0 réécrivent des propriétés en lecture seule) : utiliser `test/utils/firePointer.js`. jsdom ignore désormais les valeurs CSS invalides.
+
+## [2026-12-25] `bullmq` 6, `ioredis` restant une dépendance directe
+
+**Contexte** : `bullmq` ≤ 6.7.0 embarquait `cron-parser` et `semver` vulnérables (alertes modérées), sans correctif en 5.x signalé par `npm audit`.
+**Décision** : monter en `bullmq` ^6.9.2 sans changer le code. La v6 n'installe plus `ioredis` : elle utilise celui du projet, déjà déclaré.
+**Alternative écartée** : `overrides` de `cron-parser` 5 sous `bullmq` 5 (saut de version majeure hors de la plage prévue) ; ignorer des alertes sous le seuil bloquant.
+**Conséquences** : ne pas retirer `ioredis` de `package.json`, les rappels en dépendent. Pour une tâche répétable, utiliser les Job Schedulers (`repeat` n'existe plus). Les rappels en attente dans Redis restent lisibles dans les deux sens entre v5 et v6.
+
+## [2026-12-25] Rappels : l'échec définitif se lit sur `job.finishedOn`
+
+**Contexte** : l'événement `failed` de BullMQ est émis à chaque tentative ratée, relance prévue ou non.
+**Décision** : ne passer le rappel à `failed` que si `job.finishedOn` est posé, ce que BullMQ ne fait qu'à l'échec définitif.
+**Alternative écartée** : `job.attemptsMade >= job.opts.attempts` (rate les erreurs non relançables, `UnrecoverableError`) ; laisser les relances traiter aussi les rappels `failed` (l'utilisateur verrait un échec alors qu'un essai est en cours).
+**Conséquences** : `failed` en base signifie « ne sera plus tenté ». Tout nouveau worker BullMQ doit suivre la même règle.

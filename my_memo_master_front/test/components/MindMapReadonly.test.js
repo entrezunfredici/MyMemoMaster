@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { firePointer } from '../utils/firePointer'
 import { createTestingPinia } from '@pinia/testing'
 import MindMapNode from '@/components/mindmap/MindMapNode.vue'
 import { MINDMAP_READONLY_KEY } from '@/composables/useMindMapNodeEditing'
@@ -44,7 +45,7 @@ describe('MindMapNode — lecture seule (page de partage public)', () => {
 
   it('un Maj+clic ne crée pas d\'enfant en lecture seule', async () => {
     const wrapper = mountNode(true)
-    await wrapper.find('.mindmap-node').trigger('pointerdown', { shiftKey: true })
+    await firePointer(wrapper.find('.mindmap-node'), 'pointerdown', { shiftKey: true })
     const { useMindMapBuilderStore } = await import('@/stores/mindmapBuilder')
     expect(useMindMapBuilderStore().addNode).not.toHaveBeenCalled()
   })

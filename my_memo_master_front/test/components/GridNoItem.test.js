@@ -55,7 +55,7 @@ describe('GridComponent', () => {
   it('sans hauteur maximale : pas de défilement', () => {
     const wrapper = mountGrid({ items: [{ label: 'A' }] })
     expect(wrapper.find('.grid').classes()).not.toContain('overflow-y-scroll')
-    expect(wrapper.find('.grid').attributes('style')).toContain('max-height: auto')
+    expect(wrapper.find('.grid').attributes('style') ?? '').not.toContain('max-height')
   })
 
   it('avec une hauteur maximale : défilement vertical et hauteur plafonnée', () => {

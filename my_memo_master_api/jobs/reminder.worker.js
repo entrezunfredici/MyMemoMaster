@@ -97,7 +97,20 @@ function startReminderWorker() {
   })
 
   reminderWorker.on('failed', async (job, err) => {
-    logger.error(`[reminder-worker] Job ${job?.id} échoué :`, err?.message || err)
+    const reason = err?.message || err
+
+    // CHOIX: `finishedOn` plutôt que `attemptsMade >= opts.attempts`
+    // RAISON: BullMQ émet « failed » à chaque tentative ratée, mais ne pose `finishedOn` que si le job ne sera
+    //         plus relancé (tentatives épuisées ou erreur non relançable). Marquer le rappel plus tôt le ferait
+    //         ignorer par les relances (« déjà traité ») : il ne serait jamais envoyé.
+    if (job && !job.finishedOn) {
+      logger.warn(
+        `[reminder-worker] Job ${job.id} : tentative ${job.attemptsMade}/${job.opts?.attempts} échouée, nouvel essai prévu : ${reason}`
+      )
+      return
+    }
+
+    logger.error(`[reminder-worker] Job ${job?.id} échoué définitivement : ${reason}`)
     if (job?.data?.reminderId) {
       try {
         const { Reminder } = require('../models')

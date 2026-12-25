@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
+import { firePointer } from '../utils/firePointer'
 import { createTestingPinia } from '@pinia/testing'
 import { useMindMapBuilderStore } from '@/stores/mindmapBuilder'
 import MindMapNode from '@/components/mindmap/MindMapNode.vue'
@@ -314,7 +315,7 @@ describe('item : création d’enfants et édition en cours', () => {
 
   it('Maj + clic crée un enfant et n’émet pas « node-pointerdown »', async () => {
     const { wrapper, store } = mountNode(node(), { nodeType: 'text' })
-    await wrapper.find('g.mindmap-node').trigger('pointerdown', { shiftKey: true })
+    await firePointer(wrapper.find('g.mindmap-node'), 'pointerdown', { shiftKey: true })
     expect(store.addNode).toHaveBeenCalledWith(expect.objectContaining({ type: 'text', parentId: 'n1', content: undefined }))
     expect(wrapper.emitted('node-pointerdown')).toBeUndefined()
   })
@@ -323,7 +324,7 @@ describe('item : création d’enfants et édition en cours', () => {
     const { wrapper, store } = mountNode()
     await wrapper.find('.mindmap-node__title').trigger('dblclick')
     await wrapper.find('g.mindmap-node').trigger('pointerdown')
-    await wrapper.find('g.mindmap-node').trigger('pointerdown', { shiftKey: true })
+    await firePointer(wrapper.find('g.mindmap-node'), 'pointerdown', { shiftKey: true })
     expect(wrapper.emitted('node-pointerdown')).toBeUndefined()
     expect(store.addNode).not.toHaveBeenCalled()
   })

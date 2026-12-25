@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { firePointer } from '../utils/firePointer'
 import { createTestingPinia } from '@pinia/testing'
 import MindMapBoard from '@/components/mindmap/MindMapBoard.vue'
 import MindMapZone from '@/components/mindmap/MindMapZone.vue'
@@ -80,7 +81,7 @@ describe('plateau — commandes de zoom', () => {
 
   it('un clic sur les commandes ne déclenche pas le déplacement du fond', async () => {
     const { wrapper, store } = mountBoard()
-    await wrapper.find('.mindmap-board__zoom').trigger('pointerdown', { button: 0 })
+    await firePointer(wrapper.find('.mindmap-board__zoom'), 'pointerdown', { button: 0 })
     await wrapper.find('svg').trigger('pointerup')
     expect(store.resetSelection).not.toHaveBeenCalled()
   })
@@ -106,32 +107,32 @@ describe('zones — redimensionnement', () => {
 
   it('glisser la poignée : l’angle haut-gauche reste fixe, la taille suit le pointeur', async () => {
     const { wrapper, store } = mountBoard([ZONE])
-    await wrapper.find('[data-testid="zone-resize-handle"]').trigger('pointerdown', { pointerId: 1 })
-    await wrapper.find('svg').trigger('pointermove', { clientX: 300, clientY: 200 })
+    await firePointer(wrapper.find('[data-testid="zone-resize-handle"]'), 'pointerdown', { pointerId: 1 })
+    await firePointer(wrapper.find('svg'), 'pointermove', { clientX: 300, clientY: 200 })
     // haut-gauche (-100, -50) ; pointeur (300, 200) -> 400 x 250, centre (100, 75)
     expect(store.updateZone).toHaveBeenLastCalledWith('z1', { layout: { x: 100, y: 75, width: 400, height: 250 } })
   })
 
   it('taille minimale 120 × 80, même en tirant la poignée vers l’angle opposé', async () => {
     const { wrapper, store } = mountBoard([ZONE])
-    await wrapper.find('[data-testid="zone-resize-handle"]').trigger('pointerdown', { pointerId: 1 })
-    await wrapper.find('svg').trigger('pointermove', { clientX: -500, clientY: -500 })
+    await firePointer(wrapper.find('[data-testid="zone-resize-handle"]'), 'pointerdown', { pointerId: 1 })
+    await firePointer(wrapper.find('svg'), 'pointermove', { clientX: -500, clientY: -500 })
     expect(store.updateZone).toHaveBeenLastCalledWith('z1', { layout: { x: -40, y: -10, width: 120, height: 80 } })
   })
 
   it('relâcher termine le redimensionnement : un déplacement ultérieur ne change plus la zone', async () => {
     const { wrapper, store } = mountBoard([ZONE])
-    await wrapper.find('[data-testid="zone-resize-handle"]').trigger('pointerdown', { pointerId: 1 })
-    await wrapper.find('svg').trigger('pointerup', { pointerId: 1 })
+    await firePointer(wrapper.find('[data-testid="zone-resize-handle"]'), 'pointerdown', { pointerId: 1 })
+    await firePointer(wrapper.find('svg'), 'pointerup', { pointerId: 1 })
     store.updateZone.mockClear()
-    await wrapper.find('svg').trigger('pointermove', { clientX: 300, clientY: 200 })
+    await firePointer(wrapper.find('svg'), 'pointermove', { clientX: 300, clientY: 200 })
     expect(store.updateZone).not.toHaveBeenCalled()
   })
 
   it('glisser le corps de la zone la déplace toujours (sans la redimensionner)', async () => {
     const { wrapper, store } = mountBoard([ZONE])
-    await wrapper.find('.mindmap-zone rect').trigger('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 })
-    await wrapper.find('svg').trigger('pointermove', { clientX: 50, clientY: 20 })
+    await firePointer(wrapper.find('.mindmap-zone rect'), 'pointerdown', { pointerId: 1, clientX: 0, clientY: 0 })
+    await firePointer(wrapper.find('svg'), 'pointermove', { clientX: 50, clientY: 20 })
     expect(store.updateZone).toHaveBeenLastCalledWith('z1', { layout: { x: 50, y: 20 } })
   })
 })
