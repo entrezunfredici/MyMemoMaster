@@ -359,3 +359,127 @@ describe('présence et curseurs', () => {
     expect(eventsOf(studentSocket, 'presence:update').length).toBeLessThanOrEqual(30)
   })
 })
+
+describe('sélections et activité partagées', () => {
+  const setupBoard = async () => {
+    const board = await createBoard()
+    const zone = await createZone(board.id)
+    const hidden = await createZone(board.id)
+    await grant(zone.id, 'user', student.userId, ['read'])
+    const teacherSocket = await open(tokens.teacher)
+    const studentSocket = await open(tokens.student)
+    await join(teacherSocket, board.id)
+    await join(studentSocket, board.id)
+    return { board, zone, hidden, teacherSocket, studentSocket }
+  }
+  const stroke = async (boardId, zoneId) => {
+    const objectId = uuid()
+    await send(boardId, [strokeOp(zoneId, objectId)])
+    return objectId
+  }
+
+  test('la sélection est vue des lecteurs de la zone, pas de l\'émetteur, et se vide quand elle est vide', async () => {
+    const { board, zone, teacherSocket, studentSocket } = await setupBoard()
+    const objectId = await stroke(board.id, zone.id)
+
+    teacherSocket.emit('presence:selection', { objectIds: [objectId] })
+    const [selected] = await waitFor(studentSocket, 'selection:update')
+    expect(selected).toEqual({ boardId: board.id, userId: teacher.userId, zoneId: zone.id, objectIds: [objectId] })
+
+    teacherSocket.emit('presence:selection', { objectIds: [] })
+    const all = await waitFor(studentSocket, 'selection:update', 2)
+    expect(all[1]).toEqual({ boardId: board.id, userId: teacher.userId, zoneId: zone.id, objectIds: [] })
+    expect(eventsOf(teacherSocket, 'selection:update')).toHaveLength(0)
+  })
+
+  test('une sélection dans une zone que l\'élève ne peut pas lire ne lui est pas annoncée', async () => {
+    const { board, hidden, teacherSocket, studentSocket } = await setupBoard()
+    const secret = await stroke(board.id, hidden.id)
+
+    teacherSocket.emit('presence:selection', { objectIds: [secret] })
+    await wait(250)
+
+    expect(eventsOf(studentSocket, 'selection:update')).toHaveLength(0)
+  })
+
+  test('un participant ne peut pas annoncer la sélection d\'objets d\'une zone qu\'il ne peut pas lire', async () => {
+    const { board, hidden, teacherSocket, studentSocket } = await setupBoard()
+    const secret = await stroke(board.id, hidden.id)
+    // les rôles s'inversent : l'élève (sans droit sur `hidden`) tente de désigner un objet qu'il ne devrait pas connaître
+    studentSocket.emit('presence:selection', { objectIds: [secret, 42, 'x'.repeat(200)] })
+    await wait(250)
+
+    expect(eventsOf(teacherSocket, 'selection:update')).toHaveLength(0)
+  })
+
+  test('la sélection disparaît chez les autres quand le participant part ou perd l\'accès à la zone', async () => {
+    const { board, zone, teacherSocket, studentSocket } = await setupBoard()
+    const objectId = await stroke(board.id, zone.id)
+    studentSocket.emit('presence:selection', { objectIds: [objectId] })
+    await waitFor(teacherSocket, 'selection:update')
+
+    studentSocket.close()
+    const all = await waitFor(teacherSocket, 'selection:update', 2)
+    expect(all[1]).toEqual({ boardId: board.id, userId: student.userId, zoneId: zone.id, objectIds: [] })
+  })
+
+  test('droit de lecture retiré : sa sélection est retirée chez les lecteurs de la zone', async () => {
+    const { board, zone, teacherSocket, studentSocket } = await setupBoard()
+    const stays = await createZone(board.id)
+    await grant(stays.id, 'user', student.userId, ['read'])
+    const objectId = await stroke(board.id, zone.id)
+    studentSocket.emit('presence:selection', { objectIds: [objectId] })
+    await waitFor(teacherSocket, 'selection:update')
+    const rule = await db.WhiteboardZonePermission.findOne({ where: { zoneId: zone.id, subjectId: student.userId } })
+
+    await api('delete', `/${board.id}/zones/${zone.id}/permissions/${rule.id}`, tokens.teacher)
+
+    const all = await waitFor(teacherSocket, 'selection:update', 2)
+    expect(all[1].objectIds).toEqual([])
+  })
+
+  test('l\'activité (tracer, déplacer, gommer) est diffusée aux lecteurs de la zone puis effacée', async () => {
+    const { board, zone, teacherSocket, studentSocket } = await setupBoard()
+    const objectId = await stroke(board.id, zone.id)
+
+    teacherSocket.emit('presence:activity', { kind: 'move', zoneId: zone.id, objectIds: [objectId] })
+    const [started] = await waitFor(studentSocket, 'activity:update')
+    expect(started).toEqual({ boardId: board.id, userId: teacher.userId, zoneId: zone.id, kind: 'move', objectIds: [objectId] })
+
+    teacherSocket.emit('presence:activity', { kind: null })
+    const all = await waitFor(studentSocket, 'activity:update', 2)
+    expect(all[1]).toEqual({ boardId: board.id, userId: teacher.userId, zoneId: zone.id, kind: null, objectIds: [] })
+  })
+
+  test('activité : genre inconnu, zone interdite ou client hors tableau - ignorés', async () => {
+    const { hidden, teacherSocket, studentSocket } = await setupBoard()
+    const outsider = await open(tokens.stranger)
+
+    teacherSocket.emit('presence:activity', { kind: 'hack', zoneId: hidden.id })
+    studentSocket.emit('presence:activity', { kind: 'draw', zoneId: hidden.id })
+    outsider.emit('presence:activity', { kind: 'draw', zoneId: hidden.id })
+    teacherSocket.emit('presence:activity', { kind: 'draw' })
+    await wait(250)
+
+    expect(eventsOf(studentSocket, 'activity:update')).toHaveLength(0)
+    expect(eventsOf(teacherSocket, 'activity:update')).toHaveLength(0)
+  })
+
+  test('changer de zone en cours d\'activité efface l\'ancienne zone', async () => {
+    const { board, zone, teacherSocket } = await setupBoard()
+    const other = await createZone(board.id)
+    const watcher = await open(tokens.teacher)
+    await join(watcher, board.id)
+
+    teacherSocket.emit('presence:activity', { kind: 'draw', zoneId: zone.id })
+    await waitFor(watcher, 'activity:update')
+    teacherSocket.emit('presence:activity', { kind: 'draw', zoneId: other.id })
+
+    const all = await waitFor(watcher, 'activity:update', 3)
+    expect(all.map((entry) => [entry.zoneId, entry.kind])).toEqual([
+      [zone.id, 'draw'],
+      [zone.id, null],
+      [other.id, 'draw']
+    ])
+  })
+})

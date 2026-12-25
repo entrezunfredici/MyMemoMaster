@@ -31,6 +31,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { themeHex, themeRgba } from '@/helpers/themeColors'
 import { MIN_ZONE_SIZE, rectFromPoints } from '@/helpers/whiteboardZones'
 import { strokeHit } from '@/helpers/whiteboardGeometry'
+import { activityLabel, userColor } from '@/helpers/whiteboardPresence'
 
 const props = defineProps({
   title: { type: String, default: '' },
@@ -50,8 +51,11 @@ const props = defineProps({
   canEditZones: { type: Boolean, default: false },
   // Curseurs des autres participants : [{ userId, name, x, y }] en coordonnées du plan
   remoteCursors: { type: Array, default: () => [] },
+  // Sélections des autres : [{ userId, name, color, objectIds }] ; activités : [{ userId, name, color, kind, objectIds }]
+  remoteSelections: { type: Array, default: () => [] },
+  remoteActivities: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['cursor', 'stroke', 'erase-at', 'object-move', 'object-delete', 'zone-draw', 'zone-change', 'zone-select', 'zone-delete'])
+const emit = defineEmits(['cursor', 'selection', 'activity', 'stroke', 'erase-at', 'object-move', 'object-delete', 'zone-draw', 'zone-change', 'zone-select', 'zone-delete'])
 
 const MIN_SCALE = 0.1
 const MAX_SCALE = 8
@@ -171,8 +175,11 @@ const drawSelection = () => {
 }
 
 const selectObject = (objectId) => {
+  const changed = selectedObjectId !== objectId
   selectedObjectId = objectId
   drawSelection()
+  // Les autres participants voient ce que l'on a sélectionné
+  if (changed) emit('selection', objectId ? [objectId] : [])
 }
 
 // Trait le plus haut sous le point (tolérance constante à l'écran, quel que soit le zoom)
@@ -190,6 +197,7 @@ const onSelectPointerDown = () => {
   }
   selectObject(object.id)
   moveStart = { point, object }
+  emit('activity', { kind: 'move', objectIds: [object.id] })
 }
 
 const onSelectPointerMove = () => {
@@ -205,6 +213,7 @@ const onSelectPointerMove = () => {
 const onSelectPointerUp = () => {
   const { object } = moveStart
   moveStart = null
+  emit('activity', null)
   const node = objectNodes.get(object.id)
   if (!node) return
   const base = strokePosition(object)
@@ -380,6 +389,7 @@ const onPointerDown = (event) => {
   if (props.readOnly) return
   const point = planPoint()
   drawing = true
+  emit('activity', { kind: props.tool === 'eraser' ? 'erase' : 'draw', x: point.x, y: point.y })
   if (props.tool === 'eraser') {
     emit('erase-at', { x: point.x, y: point.y, start: true })
     return
@@ -424,7 +434,6 @@ const onZonePointerDown = (event) => {
 // ── Curseurs des autres participants ──
 // Dans la couche du tracé en cours (sans événements), à taille constante à l'écran quel que soit le zoom.
 const cursorNodes = new Map()
-const CURSOR_COLORS = ['--red-500', '--orange-500', '--green-500', '--teal-500', '--violet-500', '--indigo-500']
 
 const syncRemoteCursors = () => {
   if (!draftLayer || !stage) return
@@ -439,15 +448,63 @@ const syncRemoteCursors = () => {
   for (const cursor of props.remoteCursors) {
     let node = cursorNodes.get(cursor.userId)
     if (!node) {
-      const color = themeHex(CURSOR_COLORS[Math.abs(cursor.userId) % CURSOR_COLORS.length])
+      const color = userColor(cursor.userId)
       node = new Konva.Group({ listening: false, name: 'remote-cursor' })
       node.add(new Konva.Circle({ radius: 5, fill: color, stroke: themeHex('--white'), strokeWidth: 1 }))
       node.add(new Konva.Text({ x: 8, y: 6, text: cursor.name, fontSize: 12, fill: color, fontStyle: 'bold' }))
       draftLayer.add(node)
       cursorNodes.set(cursor.userId, node)
     }
+    // « Léa · dessine » : le curseur dit aussi ce que fait son propriétaire quand il trace ou gomme
+    const activity = props.remoteActivities.find((entry) => entry.userId === cursor.userId && entry.kind !== 'move')
+    node.findOne('Text').text(activity ? `${cursor.name} · ${activityLabel(activity.kind)}` : cursor.name)
     node.setAttrs({ x: cursor.x, y: cursor.y, scaleX: inverse, scaleY: inverse })
   }
+  draftLayer.batchDraw()
+}
+
+// Cadres des objets que les autres ont sélectionnés (trait plein) ou déplacent en ce moment (pointillés, avec le
+// verbe), à la couleur de chacun. Reconstruits à chaque changement : il y en a peu.
+let sharedNodes = []
+
+const syncSharedMarks = () => {
+  if (!draftLayer || !stage) return
+  sharedNodes.forEach((node) => node.destroy())
+  sharedNodes = []
+  const inverse = 1 / stage.scaleX()
+  const byId = new Map(props.objects.map((object) => [object.id, object]))
+  const mark = (entry, dashed, text) => {
+    const color = entry.color || userColor(entry.userId)
+    entry.objectIds.forEach((id, index) => {
+      const object = byId.get(id)
+      if (!object) return
+      const margin = (object.style?.width ?? 3) / 2 + 6
+      const group = new Konva.Group({ x: object.x - margin, y: object.y - margin, listening: false, name: 'remote-mark' })
+      group.add(
+        new Konva.Rect({
+          width: (object.width ?? 0) + margin * 2,
+          height: (object.height ?? 0) + margin * 2,
+          stroke: color,
+          strokeWidth: 2,
+          dash: dashed ? [6, 4] : undefined,
+          strokeScaleEnabled: false,
+          cornerRadius: 3,
+        }),
+      )
+      // Un seul nom par groupe d'objets, sur le premier
+      if (index === 0) {
+        group.add(
+          new Konva.Text({ y: -14 * inverse, text, fontSize: 11, fill: color, fontStyle: 'bold', scaleX: inverse, scaleY: inverse }),
+        )
+      }
+      draftLayer.add(group)
+      sharedNodes.push(group)
+    })
+  }
+  props.remoteSelections.forEach((entry) => mark(entry, false, entry.name))
+  props.remoteActivities
+    .filter((entry) => entry.kind === 'move')
+    .forEach((entry) => mark(entry, true, `${entry.name} · ${activityLabel(entry.kind)}`))
   draftLayer.batchDraw()
 }
 
@@ -512,6 +569,7 @@ const onPointerUp = () => {
   }
   if (!drawing) return
   drawing = false
+  emit('activity', null)
   if (props.tool === 'pen' && draft.length >= 2) emit('stroke', draft)
   draft = []
   draftLine?.destroy()
@@ -577,7 +635,10 @@ onMounted(() => {
   stage.on('pointermove', onPointerMove)
   stage.on('pointerup pointercancel', onPointerUp)
   stage.on('wheel', onWheel)
-  stage.on('scaleXChange', syncRemoteCursors)
+  stage.on('scaleXChange', () => {
+    syncRemoteCursors()
+    syncSharedMarks()
+  })
   // Le tracé continue même si le pointeur sort de la scène
   stage.on('pointerleave', () => {
     onPointerUp()
@@ -603,12 +664,14 @@ onBeforeUnmount(() => {
   objectNodes.clear()
   zoneNodes.clear()
   cursorNodes.clear()
+  sharedNodes = []
 })
 
 // `objects` est remplacé ou allongé, jamais modifié en profondeur : pas de surveillance profonde (milliers de points)
 watch([() => props.objects, () => props.objects.length], syncObjects)
 watch([() => props.zones, () => props.zones.length], syncZones)
-watch(() => props.remoteCursors, syncRemoteCursors)
+watch([() => props.remoteCursors, () => props.remoteActivities], syncRemoteCursors)
+watch([() => props.remoteSelections, () => props.remoteActivities, () => props.objects], syncSharedMarks)
 watch(
   () => [props.tool, props.readOnly, props.canEditZones, props.eraserMode],
   () => {
@@ -616,7 +679,7 @@ watch(
       selectedZoneId = null
       emit('zone-select', null)
     }
-    if (props.tool !== 'select') selectedObjectId = null
+    if (props.tool !== 'select' && selectedObjectId) selectObject(null)
     updateCursor()
     updateEraserCursor()
     drawSelection()

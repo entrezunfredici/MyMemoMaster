@@ -7,6 +7,7 @@
 import { computed, ref } from 'vue'
 import { whiteboardApi } from '@/helpers/whiteboardApi'
 import { connectWhiteboardRealtime } from '@/helpers/whiteboardRealtime'
+import { userColor } from '@/helpers/whiteboardPresence'
 import { notif } from '@/helpers/notif'
 import {
   eraseFromPoints,
@@ -20,6 +21,10 @@ const FLUSH_DELAY = 400
 const MAX_BATCH = 200
 // Un curseur distant qui ne bouge plus depuis ce délai disparaît (onglet en veille, perte de réseau)
 const CURSOR_TTL_MS = 6000
+// Une activité (« dessine », « déplace »…) non renouvelée depuis ce délai est oubliée ; celui qui agit la renouvelle
+// toutes les ACTIVITY_REFRESH_MS tant qu'il agit
+const ACTIVITY_TTL_MS = 15000
+const ACTIVITY_REFRESH_MS = 5000
 
 const newId = () => crypto.randomUUID()
 
@@ -47,6 +52,9 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
   const realtimeStatus = ref('off')
   const participants = ref([])
   const cursors = ref({})
+  // Sélections des autres, par « utilisateur:zone » ; activités, par utilisateur
+  const selections = ref({})
+  const activities = ref({})
   const closedReason = ref(null)
   let realtime = null
   let cursorTimer = null
@@ -56,6 +64,10 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
   let reloading = null
   let reloadAgain = false
   let everOnline = false
+  // Ce que nous avons annoncé nous-mêmes (renvoyé après une reconnexion ou pour renouveler l'activité)
+  let ownSelection = []
+  let ownActivity = null
+  let ownActivitySentAt = 0
   // Objets effacés ici : un événement tardif (écho de notre propre création) ne doit pas les faire réapparaître
   const removedIds = new Set()
   // Objets créés dans le lot en cours d'envoi
@@ -358,6 +370,7 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
     const known = new Set(fromServer.map((object) => object.id))
     const notSentYet = objects.value.filter((object) => pending.has(object.id) && !known.has(object.id))
     objects.value = [...fromServer, ...notSentYet]
+    dropUnreadableShared()
     return true
   }
 
@@ -428,6 +441,8 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
     // Après (re)connexion : on envoie ce qui attendait, puis on reprend l'état du serveur
     await flushAll()
     await requestReload()
+    // Le serveur ne garde rien de ce que nous avions annoncé avant la coupure
+    if (ownSelection.length) realtime?.sendSelection(ownSelection)
     syncing = false
     const replay = buffered
     buffered = []
@@ -470,6 +485,39 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
     const present = new Set(list.map((p) => p.userId))
     const remaining = Object.fromEntries(Object.entries(cursors.value).filter(([id]) => present.has(Number(id))))
     if (Object.keys(remaining).length !== Object.keys(cursors.value).length) cursors.value = remaining
+    const keep = (entries) => Object.fromEntries(Object.entries(entries).filter(([, entry]) => present.has(entry.userId)))
+    selections.value = keep(selections.value)
+    activities.value = keep(activities.value)
+  }
+
+  const onSelection = ({ userId, zoneId, objectIds }) => {
+    const key = `${userId}:${zoneId}`
+    if (!objectIds?.length) {
+      if (!(key in selections.value)) return
+      selections.value = Object.fromEntries(Object.entries(selections.value).filter(([entryKey]) => entryKey !== key))
+      return
+    }
+    selections.value = { ...selections.value, [key]: { userId, zoneId, objectIds } }
+  }
+
+  const onActivity = ({ userId, zoneId, kind, objectIds }) => {
+    if (!kind) {
+      // L'annonce de fin d'une zone peut arriver après l'annonce de début dans la suivante (salons différents) :
+      // on ne retire que l'activité de CETTE zone
+      if (activities.value[userId]?.zoneId !== zoneId) return
+      activities.value = Object.fromEntries(Object.entries(activities.value).filter(([id]) => Number(id) !== userId))
+      return
+    }
+    activities.value = { ...activities.value, [userId]: { userId, zoneId, kind, objectIds: objectIds ?? [], at: Date.now() } }
+  }
+
+  // Droit de lecture retiré sur une zone : ce que les autres y font ne nous concerne plus
+  const dropUnreadableShared = () => {
+    const readable = (zoneId) => Boolean(zonesById.value.get(zoneId)?.myActions?.includes('read'))
+    const kept = Object.entries(selections.value).filter(([, entry]) => readable(entry.zoneId))
+    if (kept.length !== Object.keys(selections.value).length) selections.value = Object.fromEntries(kept)
+    const keptActivities = Object.entries(activities.value).filter(([, entry]) => readable(entry.zoneId))
+    if (keptActivities.length !== Object.keys(activities.value).length) activities.value = Object.fromEntries(keptActivities)
   }
 
   /**
@@ -488,11 +536,20 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
       onClosed,
       onPresence,
       onCursor,
+      onSelection,
+      onActivity,
     })
     cursorTimer = setInterval(() => {
-      const limit = Date.now() - CURSOR_TTL_MS
-      const alive = Object.entries(cursors.value).filter(([, cursor]) => cursor.at >= limit)
+      const now = Date.now()
+      const alive = Object.entries(cursors.value).filter(([, cursor]) => cursor.at >= now - CURSOR_TTL_MS)
       if (alive.length !== Object.keys(cursors.value).length) cursors.value = Object.fromEntries(alive)
+      const current = Object.entries(activities.value).filter(([, activity]) => activity.at >= now - ACTIVITY_TTL_MS)
+      if (current.length !== Object.keys(activities.value).length) activities.value = Object.fromEntries(current)
+      // Tant que nous agissons, on renouvelle l'annonce pour que les autres ne l'oublient pas
+      if (ownActivity && now - ownActivitySentAt >= ACTIVITY_REFRESH_MS) {
+        realtime?.sendActivity(ownActivity)
+        ownActivitySentAt = now
+      }
     }, 1000)
   }
 
@@ -504,6 +561,10 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
     realtimeStatus.value = 'off'
     participants.value = []
     cursors.value = {}
+    selections.value = {}
+    activities.value = {}
+    ownSelection = []
+    ownActivity = null
     syncing = false
     buffered = []
   }
@@ -511,7 +572,48 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
   /** Position du pointeur de l'utilisateur (coordonnées du plan), montrée aux autres participants. */
   const sendCursor = (x, y) => realtime?.sendCursor(x, y)
 
+  /**
+   * Annonce aux autres les objets que nous avons sélectionnés (liste vide : plus rien de sélectionné).
+   *
+   * @param {string[]} objectIds
+   */
+  const shareSelection = (objectIds) => {
+    ownSelection = objectIds
+    realtime?.sendSelection(objectIds)
+  }
+
+  /**
+   * Annonce aux autres ce que nous faisons : tracer et gommer (au point x, y), déplacer (objectIds). `null` : terminé.
+   * La zone est celle où l'action a lieu ; sans droit de lecture dessus, rien n'est annoncé.
+   *
+   * @param {{kind: 'draw'|'move'|'erase', x?: number, y?: number, objectIds?: string[]}|null} activity
+   */
+  const announceActivity = (activity) => {
+    if (!realtime) return
+    if (!activity) {
+      ownActivity = null
+      realtime.sendActivity({ kind: null })
+      return
+    }
+    const zoneId =
+      activity.kind === 'move'
+        ? objects.value.find((object) => object.id === activity.objectIds?.[0])?.zoneId
+        : zoneAt(activity.x, activity.y)?.id
+    if (!zoneId || !zonesById.value.get(zoneId)?.myActions?.includes('read')) return
+    ownActivity = { kind: activity.kind, zoneId, objectIds: activity.objectIds ?? [] }
+    ownActivitySentAt = Date.now()
+    realtime.sendActivity(ownActivity)
+  }
+
+  const nameOf = (userId) => participants.value.find((participant) => participant.userId === userId)?.name ?? ''
   const remoteCursors = computed(() => Object.values(cursors.value))
+  // Chaque sélection et activité porte le nom et la couleur de son auteur, prêts à afficher
+  const remoteSelections = computed(() =>
+    Object.values(selections.value).map((entry) => ({ ...entry, name: nameOf(entry.userId), color: userColor(entry.userId) })),
+  )
+  const remoteActivities = computed(() =>
+    Object.values(activities.value).map((entry) => ({ ...entry, name: nameOf(entry.userId), color: userColor(entry.userId) })),
+  )
 
   const canDrawAnywhere = computed(() => zones.value.some((zone) => can(zone.id, 'create')))
 
@@ -530,6 +632,10 @@ export function useWhiteboardBoard(boardId, { currentUserId = () => undefined } 
     realtimeStatus,
     participants,
     remoteCursors,
+    remoteSelections,
+    remoteActivities,
+    shareSelection,
+    announceActivity,
     closedReason,
     connectRealtime,
     disconnectRealtime,

@@ -33,12 +33,17 @@ export function realtimeEndpoint(apiUrl, base = (typeof window !== 'undefined' &
  * @property {(reason: string) => void} onClosed - accès retiré ou tableau supprimé
  * @property {(participants: {userId: number, name: string}[]) => void} onPresence
  * @property {(cursor: {userId: number, x: number, y: number}) => void} onCursor
+ * @property {(selection: {userId: number, zoneId: string, objectIds: string[]}) => void} onSelection - sélection d'un
+ *   autre participant dans une zone (liste vide : plus de sélection)
+ * @property {(activity: {userId: number, zoneId: string, kind: ('draw'|'move'|'erase')|null, objectIds: string[]}) => void} onActivity
+ *   - ce qu'un autre participant fait dans une zone (`kind` nul : terminé)
  */
 
 /**
  * @param {number} boardId
  * @param {RealtimeHandlers} handlers
- * @returns {{sendCursor: (x: number, y: number) => void, close: () => void}}
+ * @returns {{sendCursor: (x: number, y: number) => void, sendSelection: (objectIds: string[]) => void,
+ *   sendActivity: (activity: {kind: string|null, zoneId?: string, objectIds?: string[]}) => void, close: () => void}}
  */
 export function connectWhiteboardRealtime(boardId, handlers) {
   const authStore = useAuthStore()
@@ -87,6 +92,8 @@ export function connectWhiteboardRealtime(boardId, handlers) {
   })
   socket.on('presence:state', (message) => handlers.onPresence(message?.participants ?? []))
   socket.on('presence:update', (message) => handlers.onCursor(message))
+  socket.on('selection:update', (message) => handlers.onSelection(message))
+  socket.on('activity:update', (message) => handlers.onActivity(message))
 
   const sendCursor = (x, y) => {
     const now = Date.now()
@@ -96,11 +103,19 @@ export function connectWhiteboardRealtime(boardId, handlers) {
     socket.volatile.emit('presence:update', { x, y })
   }
 
+  const sendSelection = (objectIds) => {
+    if (socket.connected) socket.emit('presence:selection', { objectIds })
+  }
+
+  const sendActivity = (activity) => {
+    if (socket.connected) socket.emit('presence:activity', activity)
+  }
+
   function close() {
     stopped = true
     socket.removeAllListeners()
     socket.disconnect()
   }
 
-  return { sendCursor, close }
+  return { sendCursor, sendSelection, sendActivity, close }
 }

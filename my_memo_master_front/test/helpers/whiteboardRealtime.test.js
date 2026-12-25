@@ -33,6 +33,8 @@ const makeHandlers = () => ({
   onClosed: vi.fn(),
   onPresence: vi.fn(),
   onCursor: vi.fn(),
+  onSelection: vi.fn(),
+  onActivity: vi.fn(),
 })
 
 describe('realtimeEndpoint', () => {
@@ -121,6 +123,28 @@ describe('connectWhiteboardRealtime', () => {
     expect(handlers.onCursor).toHaveBeenCalledWith({ userId: 2, x: 1, y: 2 })
     expect(handlers.onClosed).toHaveBeenCalledWith('deleted')
     expect(socket.current.disconnect).toHaveBeenCalled()
+  })
+
+  it('relaie la sélection et l\'activité des autres, et envoie les nôtres seulement une fois connecté', () => {
+    const handlers = makeHandlers()
+    const { sendSelection, sendActivity } = connectWhiteboardRealtime(5, handlers)
+
+    socket.current.emit('selection:update', { userId: 2, zoneId: 'z', objectIds: ['a'] })
+    socket.current.emit('activity:update', { userId: 2, zoneId: 'z', kind: 'draw', objectIds: [] })
+    expect(handlers.onSelection).toHaveBeenCalledWith({ userId: 2, zoneId: 'z', objectIds: ['a'] })
+    expect(handlers.onActivity).toHaveBeenCalledWith({ userId: 2, zoneId: 'z', kind: 'draw', objectIds: [] })
+
+    sendSelection(['a'])
+    sendActivity({ kind: 'move', zoneId: 'z', objectIds: ['a'] })
+    socket.current.connected = false
+    sendSelection(['b'])
+    sendActivity({ kind: null })
+
+    const sent = socket.current.emit.mock.calls.filter(([event]) => event.startsWith('presence:'))
+    expect(sent).toEqual([
+      ['presence:selection', { objectIds: ['a'] }],
+      ['presence:activity', { kind: 'move', zoneId: 'z', objectIds: ['a'] }],
+    ])
   })
 
   it('curseur : au plus un envoi toutes les 50 ms, en volatile, et rien hors connexion', () => {

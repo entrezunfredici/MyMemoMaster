@@ -4,7 +4,8 @@ const logger = require('../helpers/logger')
 const tokenBlacklist = require('../helpers/tokenBlacklist')
 const WhiteboardError = require('../helpers/whiteboard/WhiteboardError')
 const policy = require('./WhiteboardPolicy.service')
-const { User } = require('../models/index')
+const { Op } = require('sequelize')
+const { User, WhiteboardObject } = require('../models/index')
 
 // Salons : un par tableau (présence, avis de rafraîchissement) et un par zone lisible (contenu).
 // Un événement d'objet n'est émis que dans le salon de sa zone : un socket n'y entre que s'il a le droit de lire
@@ -14,9 +15,39 @@ const zoneRoom = (boardId, zoneId) => `wb:${boardId}:z:${zoneId}`
 const isZoneRoomOf = (boardId, room) => room.startsWith(`wb:${boardId}:z:`)
 
 const MAX_CURSOR_PER_SECOND = 30
+const MAX_SHARED_PER_SECOND = 20
 const MAX_COORDINATE = 1e7
+// Sélection et activité partagées : au plus 50 objets, identifiants courts (UUID)
+const MAX_SHARED_OBJECTS = 50
+const MAX_OBJECT_ID_LENGTH = 64
+// Ce qu'un participant est en train de faire : tracer, déplacer des objets, gommer
+const ACTIVITY_KINDS = ['draw', 'move', 'erase']
 
 const isCoordinate = (value) => Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE
+
+/**
+ * @param {number} perSecond
+ * @returns {() => boolean} true tant que la limite de la seconde en cours n'est pas atteinte
+ */
+const makeLimiter = (perSecond) => {
+  let window = { start: 0, count: 0 }
+  return () => {
+    const now = Date.now()
+    if (now - window.start >= 1000) window = { start: now, count: 0 }
+    window.count += 1
+    return window.count <= perSecond
+  }
+}
+
+/**
+ * @param {*} value
+ * @returns {string[]} identifiants d'objets valides, sans doublon, bornés
+ */
+const cleanObjectIds = (value) => {
+  if (!Array.isArray(value)) return []
+  const ids = value.filter((id) => typeof id === 'string' && id.length > 0 && id.length <= MAX_OBJECT_ID_LENGTH)
+  return [...new Set(ids)].slice(0, MAX_SHARED_OBJECTS)
+}
 
 /**
  * Temps réel du tableau (Socket.IO). Le serveur reste autoritatif : les écritures passent uniquement par le
@@ -96,7 +127,13 @@ class WhiteboardRealtimeService {
       expiryTimer.unref?.()
     }
 
-    let cursorWindow = { start: 0, count: 0 }
+    const allowCursor = makeLimiter(MAX_CURSOR_PER_SECOND)
+    const allowSelection = makeLimiter(MAX_SHARED_PER_SECOND)
+    const allowActivity = makeLimiter(MAX_SHARED_PER_SECOND)
+    // Les sélections se résolvent en base (zone de chaque objet) : traitées l'une après l'autre pour que la
+    // dernière envoyée soit bien la dernière diffusée
+    let selectionChain = Promise.resolve()
+    const inBoard = () => Boolean(socket.data.boardId) && socket.rooms.has(boardRoom(socket.data.boardId))
 
     socket.on('board:join', (payload, ack) => this._join(socket, payload, ack))
     socket.on('board:leave', (_payload, ack) => {
@@ -107,10 +144,7 @@ class WhiteboardRealtimeService {
       const boardId = socket.data.boardId
       // Le socket doit encore être dans le salon : un accès révoqué (salon quitté à distance) coupe aussi la présence
       if (!boardId || !socket.rooms.has(boardRoom(boardId)) || !payload || !isCoordinate(payload.x) || !isCoordinate(payload.y)) return
-      const now = Date.now()
-      if (now - cursorWindow.start >= 1000) cursorWindow = { start: now, count: 0 }
-      cursorWindow.count += 1
-      if (cursorWindow.count > MAX_CURSOR_PER_SECOND) return
+      if (!allowCursor()) return
       // volatile : un curseur périmé n'a aucun intérêt, on ne le met pas en file si le client est lent
       socket.volatile.to(boardRoom(boardId)).emit('presence:update', {
         userId: socket.data.userId,
@@ -119,10 +153,26 @@ class WhiteboardRealtimeService {
       })
     })
 
+    // Objets que le participant a sélectionnés (liste d'identifiants), vus des seuls lecteurs de leur zone
+    socket.on('presence:selection', (payload) => {
+      if (!inBoard() || !allowSelection()) return
+      selectionChain = selectionChain
+        .then(() => this._shareSelection(socket, payload))
+        .catch((error) => logger.error(`[Whiteboard realtime] sélection : ${error?.message || error}`))
+    })
+
+    // Ce que le participant fait en ce moment (tracer, déplacer, gommer), vu des seuls lecteurs de la zone
+    socket.on('presence:activity', (payload) => {
+      if (!inBoard() || !allowActivity()) return
+      this._shareActivity(socket, payload)
+    })
+
     socket.on('disconnect', () => {
       if (expiryTimer) clearTimeout(expiryTimer)
       const boardId = socket.data.boardId
-      if (boardId) this._broadcastPresence(boardId).catch(() => {})
+      if (!boardId) return
+      this._clearShared(boardId, socket.data.userId, socket.data.sharedZones)
+      this._broadcastPresence(boardId).catch(() => {})
     })
   }
 
@@ -162,6 +212,8 @@ class WhiteboardRealtimeService {
   async _leave(socket) {
     const boardId = socket.data.boardId
     if (!boardId) return
+    this._clearShared(boardId, socket.data.userId, socket.data.sharedZones)
+    socket.data.sharedZones = { selection: [], activity: [] }
     const rooms = [...socket.rooms].filter((room) => room === boardRoom(boardId) || isZoneRoomOf(boardId, room))
     await Promise.all(rooms.map((room) => socket.leave(room)))
     socket.data.boardId = null
@@ -181,8 +233,13 @@ class WhiteboardRealtimeService {
       [...context.zonesById.keys()].filter((id) => context.can(id, 'read')).map((id) => zoneRoom(boardId, id))
     )
     const current = [...socket.rooms].filter((room) => isZoneRoomOf(boardId, room))
+    const left = current.filter((room) => !wanted.has(room))
+    // Une zone qui n'est plus lisible : ses lecteurs ne doivent plus voir ce participant y sélectionner ou y agir
+    const prefix = zoneRoom(boardId, '')
+    const leftZones = left.map((room) => room.slice(prefix.length))
+    this._clearShared(boardId, socket.data.userId, { selection: leftZones, activity: leftZones })
     await Promise.all([
-      ...current.filter((room) => !wanted.has(room)).map((room) => socket.leave(room)),
+      ...left.map((room) => socket.leave(room)),
       ...[...wanted].filter((room) => !current.includes(room)).map((room) => socket.join(room))
     ])
   }
@@ -214,6 +271,86 @@ class WhiteboardRealtimeService {
     const participants = [...byUser.values()]
     this.io.in(boardRoom(boardId)).emit('presence:state', { participants })
     return participants
+  }
+
+  /**
+   * Diffuse la sélection d'un participant, zone par zone : un objet n'est annoncé qu'aux lecteurs de sa zone, et
+   * seulement si l'émetteur lui-même peut la lire (les identifiants d'une zone interdite sont ignorés). Une zone
+   * où il avait une sélection et n'en a plus reçoit une sélection vide.
+   *
+   * @param {import('socket.io').Socket} socket
+   * @param {{objectIds?: string[]}} payload
+   * @private
+   */
+  async _shareSelection(socket, payload) {
+    const { boardId, userId } = socket.data
+    const ids = cleanObjectIds(payload?.objectIds)
+    const rows = ids.length
+      ? await WhiteboardObject.findAll({ where: { id: { [Op.in]: ids }, whiteboardId: boardId }, attributes: ['id', 'zoneId'] })
+      : []
+    const byZone = new Map()
+    for (const row of rows) {
+      if (!socket.rooms.has(zoneRoom(boardId, row.zoneId))) continue
+      byZone.set(row.zoneId, [...(byZone.get(row.zoneId) ?? []), row.id])
+    }
+    const shared = socket.data.sharedZones ?? { selection: [], activity: [] }
+    for (const zoneId of new Set([...shared.selection, ...byZone.keys()])) {
+      socket.to(zoneRoom(boardId, zoneId)).emit('selection:update', { boardId, userId, zoneId, objectIds: byZone.get(zoneId) ?? [] })
+    }
+    socket.data.sharedZones = { ...shared, selection: [...byZone.keys()] }
+  }
+
+  /**
+   * Diffuse l'activité en cours d'un participant (`kind` nul : il a terminé) aux lecteurs de la zone concernée.
+   * Purement informatif : rien n'est verrouillé, les conflits restent réglés par les versions d'objets.
+   *
+   * @param {import('socket.io').Socket} socket
+   * @param {{kind: ('draw'|'move'|'erase')|null, zoneId?: string, objectIds?: string[]}} payload
+   * @private
+   */
+  _shareActivity(socket, payload) {
+    const { boardId, userId } = socket.data
+    const kind = payload?.kind ?? null
+    if (kind !== null && !ACTIVITY_KINDS.includes(kind)) return
+    const shared = socket.data.sharedZones ?? { selection: [], activity: [] }
+    const stop = (zoneId) =>
+      socket.to(zoneRoom(boardId, zoneId)).emit('activity:update', { boardId, userId, zoneId, kind: null, objectIds: [] })
+
+    if (kind === null) {
+      shared.activity.forEach(stop)
+      socket.data.sharedZones = { ...shared, activity: [] }
+      return
+    }
+    const zoneId = payload?.zoneId
+    if (typeof zoneId !== 'string' || !socket.rooms.has(zoneRoom(boardId, zoneId))) return
+    shared.activity.filter((previous) => previous !== zoneId).forEach(stop)
+    socket.to(zoneRoom(boardId, zoneId)).emit('activity:update', {
+      boardId,
+      userId,
+      zoneId,
+      kind,
+      objectIds: cleanObjectIds(payload.objectIds)
+    })
+    socket.data.sharedZones = { ...shared, activity: [zoneId] }
+  }
+
+  /**
+   * Retire d'un coup la sélection et l'activité d'un participant chez les autres (départ, accès retiré).
+   * Émet depuis le serveur, donc sans dépendre de l'appartenance du socket aux salons.
+   *
+   * @param {number} boardId
+   * @param {number} userId
+   * @param {{selection?: string[], activity?: string[]}} [zones] - zones où il avait publié
+   * @private
+   */
+  _clearShared(boardId, userId, zones = {}) {
+    if (!this.io) return
+    for (const zoneId of zones.selection ?? []) {
+      this.io.to(zoneRoom(boardId, zoneId)).emit('selection:update', { boardId, userId, zoneId, objectIds: [] })
+    }
+    for (const zoneId of zones.activity ?? []) {
+      this.io.to(zoneRoom(boardId, zoneId)).emit('activity:update', { boardId, userId, zoneId, kind: null, objectIds: [] })
+    }
   }
 
   /**

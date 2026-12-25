@@ -45,7 +45,7 @@ const setup = async () => {
   whiteboardApi.sendOperations.mockResolvedValue({ status: 200, data: { data: [] } })
   connectWhiteboardRealtime.mockImplementation((id, h) => {
     handlers = h
-    rt = { close: vi.fn(), sendCursor: vi.fn() }
+    rt = { close: vi.fn(), sendCursor: vi.fn(), sendSelection: vi.fn(), sendActivity: vi.fn() }
     return rt
   })
   const wb = useWhiteboardBoard(1, { currentUserId: () => 7 })
@@ -200,6 +200,115 @@ describe('useWhiteboardBoard — temps réel', () => {
     handlers.onCursor({ userId: 8, x: 1, y: 1 })
     handlers.onPresence([{ userId: 7, name: 'Moi' }])
     expect(wb.remoteCursors.value).toHaveLength(0)
+  })
+
+  it('sélections des autres : une par personne et par zone, retirée quand elle est vide ou quand la personne part', async () => {
+    const wb = await setup()
+    await connected(wb, [{ userId: 7, name: 'Moi' }, { userId: 8, name: 'Léa' }])
+
+    handlers.onSelection({ userId: 8, zoneId: 'zd', objectIds: ['a', 'b'] })
+    expect(wb.remoteSelections.value).toEqual([
+      expect.objectContaining({ userId: 8, zoneId: 'zd', objectIds: ['a', 'b'], name: 'Léa', color: expect.any(String) }),
+    ])
+
+    handlers.onSelection({ userId: 8, zoneId: 'zd', objectIds: [] })
+    expect(wb.remoteSelections.value).toHaveLength(0)
+
+    handlers.onSelection({ userId: 8, zoneId: 'zd', objectIds: ['a'] })
+    handlers.onPresence([{ userId: 7, name: 'Moi' }])
+    expect(wb.remoteSelections.value).toHaveLength(0)
+  })
+
+  it('activité des autres : remplacée, retirée à la fin, oubliée sans renouvellement', async () => {
+    const wb = await setup()
+    await connected(wb, [{ userId: 7, name: 'Moi' }, { userId: 8, name: 'Léa' }])
+
+    handlers.onActivity({ userId: 8, zoneId: 'zd', kind: 'draw', objectIds: [] })
+    expect(wb.remoteActivities.value).toEqual([expect.objectContaining({ userId: 8, kind: 'draw', name: 'Léa' })])
+
+    handlers.onActivity({ userId: 8, zoneId: 'zd', kind: 'move', objectIds: ['a'] })
+    expect(wb.remoteActivities.value).toHaveLength(1)
+    expect(wb.remoteActivities.value[0].kind).toBe('move')
+
+    handlers.onActivity({ userId: 8, zoneId: 'zd', kind: null, objectIds: [] })
+    expect(wb.remoteActivities.value).toHaveLength(0)
+
+    handlers.onActivity({ userId: 8, zoneId: 'zd', kind: 'draw', objectIds: [] })
+    vi.advanceTimersByTime(17000)
+    expect(wb.remoteActivities.value).toHaveLength(0)
+  })
+
+  it('la fin d\'une activité dans l\'ancienne zone n\'efface pas celle qui a commencé dans la nouvelle', async () => {
+    const wb = await setup()
+    await connected(wb, [{ userId: 7, name: 'Moi' }, { userId: 8, name: 'Léa' }])
+
+    handlers.onActivity({ userId: 8, zoneId: 'z2', kind: 'draw', objectIds: [] })
+    handlers.onActivity({ userId: 8, zoneId: 'z1', kind: null, objectIds: [] })
+
+    expect(wb.remoteActivities.value).toHaveLength(1)
+  })
+
+  it('un rechargement retire ce que les autres font dans une zone devenue illisible', async () => {
+    const wb = await setup()
+    serverZones = [zone, { ...zone, id: 'z2', isDefault: false, name: 'Exo', x: 0, y: 0, width: 100, height: 100, myActions: ['read'] }]
+    await connected(wb, [{ userId: 7, name: 'Moi' }, { userId: 8, name: 'Léa' }])
+    handlers.onSelection({ userId: 8, zoneId: 'z2', objectIds: ['a'] })
+    handlers.onActivity({ userId: 8, zoneId: 'z2', kind: 'draw', objectIds: [] })
+    expect(wb.remoteSelections.value).toHaveLength(1)
+
+    serverZones = [zone]
+    handlers.onRefresh('permissions')
+    await vi.waitFor(() => expect(wb.remoteSelections.value).toHaveLength(0))
+
+    expect(wb.remoteActivities.value).toHaveLength(0)
+  })
+
+  it('annonce notre sélection, la renvoie après une reconnexion, et l\'efface en quittant', async () => {
+    const wb = await setup()
+    await connected(wb)
+    rt.sendSelection = vi.fn()
+
+    wb.shareSelection(['o1'])
+    expect(rt.sendSelection).toHaveBeenCalledWith(['o1'])
+
+    await handlers.onJoined([{ userId: 7, name: 'Moi' }])
+    expect(rt.sendSelection).toHaveBeenCalledTimes(2)
+
+    wb.disconnectRealtime()
+    wb.shareSelection([])
+    expect(rt.sendSelection).toHaveBeenCalledTimes(2)
+  })
+
+  it('annonce notre activité dans la zone où elle a lieu, la renouvelle tant qu\'elle dure, puis la termine', async () => {
+    const wb = await setup()
+    await connected(wb)
+    rt.sendActivity = vi.fn()
+
+    wb.announceActivity({ kind: 'draw', x: 5, y: 5 })
+    expect(rt.sendActivity).toHaveBeenLastCalledWith({ kind: 'draw', zoneId: 'zd', objectIds: [] })
+
+    vi.advanceTimersByTime(6000)
+    expect(rt.sendActivity.mock.calls.length).toBeGreaterThan(1)
+
+    wb.announceActivity(null)
+    expect(rt.sendActivity).toHaveBeenLastCalledWith({ kind: null })
+    const calls = rt.sendActivity.mock.calls.length
+    vi.advanceTimersByTime(10000)
+    expect(rt.sendActivity.mock.calls.length).toBe(calls)
+  })
+
+  it('déplacer : la zone est celle de l\'objet ; une zone illisible n\'annonce rien', async () => {
+    const wb = await setup()
+    serverObjects = [stroke('a')]
+    await connected(wb)
+    rt.sendActivity = vi.fn()
+
+    wb.announceActivity({ kind: 'move', objectIds: ['a'] })
+    expect(rt.sendActivity).toHaveBeenLastCalledWith({ kind: 'move', zoneId: 'zd', objectIds: ['a'] })
+
+    rt.sendActivity.mockClear()
+    wb.announceActivity({ kind: 'move', objectIds: ['inconnu'] })
+    expect(rt.sendActivity).not.toHaveBeenCalled()
   })
 
   it('perte de connexion : indiquée, les traits dessinés restent en attente', async () => {

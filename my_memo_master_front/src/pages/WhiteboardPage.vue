@@ -33,9 +33,15 @@
           <li
             v-for="participant in whiteboard.participants.value"
             :key="participant.userId"
-            class="rounded-full bg-light px-2 py-1 text-xs font-semibold text-primary"
+            class="flex items-center gap-1 rounded-full bg-light px-2 py-1 text-xs font-semibold text-primary"
+            data-testid="whiteboard-participant"
           >
+            <span class="inline-block h-2 w-2 rounded-full" :style="{ backgroundColor: userColor(participant.userId) }" aria-hidden="true" />
             {{ participant.name }}
+            <!-- Ce que la personne fait en ce moment : « dessine dans « Exercice 1 » » -->
+            <span v-if="activityOf(participant.userId)" class="font-normal text-dark/70" data-testid="whiteboard-participant-activity">
+              {{ activityOf(participant.userId) }}
+            </span>
           </li>
         </ul>
         <p class="text-sm text-dark/70" role="status" data-testid="whiteboard-save-state">
@@ -135,7 +141,11 @@
           :read-only="readOnly"
           :can-edit-zones="canEditZones"
           :remote-cursors="whiteboard.remoteCursors.value"
+          :remote-selections="whiteboard.remoteSelections.value"
+          :remote-activities="whiteboard.remoteActivities.value"
           @cursor="(point) => whiteboard.sendCursor(point.x, point.y)"
+          @selection="whiteboard.shareSelection"
+          @activity="whiteboard.announceActivity"
           @stroke="onStroke"
           @erase-at="onErase"
           @object-move="onObjectMove"
@@ -163,6 +173,7 @@ import WhiteboardZonesComponent from '@/components/whiteboard/WhiteboardZonesCom
 import WhiteboardCanvasComponent from '@/components/whiteboard/WhiteboardCanvasComponent.vue'
 import WhiteboardToolbarComponent from '@/components/whiteboard/WhiteboardToolbarComponent.vue'
 import { useWhiteboardBoard } from '@/composables/useWhiteboardBoard'
+import { activityLabel, userColor } from '@/helpers/whiteboardPresence'
 import { useWhiteboardZones } from '@/composables/useWhiteboardZones'
 import { provideConfirmAction } from '@/composables/useConfirmAction'
 import { strokeHit } from '@/helpers/whiteboardGeometry'
@@ -234,6 +245,15 @@ const WRITE_TOOLS = ['pen', 'eraser', 'select']
 watch([readOnly, () => whiteboard.loading.value], ([locked, loading]) => {
   if (!loading && locked && WRITE_TOOLS.includes(tool.value)) tool.value = 'pan'
 })
+
+// « dessine dans « Exercice 1 » » : l'activité d'un participant, avec le nom de la zone quand elle en a un
+const activityOf = (userId) => {
+  const activity = whiteboard.remoteActivities.value.find((entry) => entry.userId === userId)
+  if (!activity) return ''
+  const zone = whiteboard.zones.value.find((entry) => entry.id === activity.zoneId)
+  const where = zone && !zone.isDefault ? ` dans « ${zone.name} »` : ''
+  return `${activityLabel(activity.kind)}${where}`
+}
 
 const saveLabel = computed(() => {
   if (whiteboard.loading.value || whiteboard.failed.value) return ''
