@@ -6250,3 +6250,24 @@ comportement documenté du path-style S3, à confirmer par l'utilisateur au proc
 **Décision** : ne passer le rappel à `failed` que si `job.finishedOn` est posé, ce que BullMQ ne fait qu'à l'échec définitif.
 **Alternative écartée** : `job.attemptsMade >= job.opts.attempts` (rate les erreurs non relançables, `UnrecoverableError`) ; laisser les relances traiter aussi les rappels `failed` (l'utilisateur verrait un échec alors qu'un essai est en cours).
 **Conséquences** : `failed` en base signifie « ne sera plus tenté ». Tout nouveau worker BullMQ doit suivre la même règle.
+
+## [2026-12-26] ARE : une étape interrompue par une pause est ignorée par l'historique du moteur
+
+**Contexte** : à la reprise, le moteur redécide la suite. Une étape `interrupted` comptait comme commencée : la carte mentale et l'exercice, limités à une fois, n'étaient jamais reproposés.
+**Décision** : `_buildHistory` écarte les étapes `interrupted`. La reprise crée une nouvelle étape du même type si l'activité reste réalisable ; l'ancienne garde sa trace. Pour la validation du créneau, seul le dernier exercice reproposé est exigé.
+**Alternative écartée** : rouvrir l'étape interrompue (`interrupted` → `offered`) : modifie la machine à états et perd la trace de la pause.
+**Conséquences** : une activité mise en pause peut être reproposée autant de fois que nécessaire ; pour ne plus la voir, l'étudiant la passe. Les réponses déjà données dans un bloc Leitner ne sont pas redemandées.
+
+## [2026-12-26] KPI : le score de discipline ne compte que les séances échues ou faites
+
+**Contexte** : le score divisait les séances faites par toutes celles des 30 derniers jours et à venir : planifier le faisait baisser.
+**Décision** : une séance non faite entre dans le calcul à partir du lendemain de sa date ; une séance faite y entre toujours, même en avance.
+**Alternative écartée** : exclure toute séance future (une séance faite en avance ne serait pas valorisée) ; compter la séance du jour dès son heure de fin (score qui change en cours de journée, fuseau du serveur).
+**Conséquences** : les scores affichés remontent pour les utilisateurs qui planifient à l'avance ; l'alerte `discipline_low` se déclenche moins souvent à tort.
+
+## [2026-12-26] Migrations : rendre nullable une colonne à clé étrangère en SQL explicite sous PostgreSQL
+
+**Contexte** : `queryInterface.changeColumn` de Sequelize v6, appelé avec `allowNull: true` et `references`, n'émet pas `DROP NOT NULL` sous PostgreSQL et ne signale rien. SQLite reconstruit la table correctement : les tests passaient.
+**Décision** : nouvelle migration `ALTER COLUMN ... DROP NOT NULL`, limitée à PostgreSQL. La migration d'origine, déjà appliquée, n'est pas modifiée.
+**Alternative écartée** : corriger la migration 20261209000002 (sans effet sur les bases déjà migrées).
+**Conséquences** : pour toute colonne portant `references`, écrire le changement de nullabilité en SQL et le vérifier sur un vrai PostgreSQL.

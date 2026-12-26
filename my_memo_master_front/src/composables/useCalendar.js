@@ -18,7 +18,7 @@ const hhmm = (time) => (time ? String(time).slice(0, 5) : '')
  * État du calendrier : vue (année / mois), navigation, jour sélectionné et événements du jour,
  * calculés à partir des stores (événements de calendrier, échéances, séances de révision).
  *
- * Un événement affiché : `{ label, type, color, id, meta, session? }` — `meta` est la ligne
+ * Un événement affiché : `{ label, type, color, id, meta, session?, done? }` — `meta` est la ligne
  * d'information du panneau de détail (horaires, système lié), `session` la séance de révision d'origine.
  */
 export function useCalendar() {
@@ -78,8 +78,8 @@ export function useCalendar() {
 
     revisionStore.sessions.forEach((rs) => {
       const hours = [rs.startTime, rs.endTime].filter(Boolean).map(hhmm).join(' – ')
-      const meta = [hours, rs.leitnerSystem?.name].filter(Boolean).join(' · ')
-      add(parseDateToKey(rs.date), { label: rs.name, type: 'revision', id: rs.id, meta: meta || null, session: rs })
+      const meta = [rs.isDone ? 'Terminée' : null, hours, rs.leitnerSystem?.name].filter(Boolean).join(' · ')
+      add(parseDateToKey(rs.date), { label: rs.name, type: 'revision', id: rs.id, meta: meta || null, session: rs, done: !!rs.isDone })
     })
 
     return dict

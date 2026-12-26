@@ -564,5 +564,20 @@ describe('KpiService', () => {
 
       expect(r.disciplineScore).toBe(100) // 1/1 = 100%
     })
+
+    it('séances non faites aujourd\'hui ou à venir — ne font pas baisser disciplineScore', () => {
+      const past = [session(daysAgo(3), true), session(daysAgo(2), false)]
+      const planned = [session(today, false), session(daysAgo(-1), false), session(daysAgo(-7), false)]
+
+      expect(kpiService._computeDiscipline(past).disciplineScore).toBe(50)
+      expect(kpiService._computeDiscipline([...past, ...planned]).disciplineScore).toBe(50)
+      expect(kpiService._computeDiscipline(planned).disciplineScore).toBe(0)
+    })
+
+    it('séance à venir déjà faite — comptée comme complétée', () => {
+      const r = kpiService._computeDiscipline([session(yesterday, false), session(daysAgo(-1), true)])
+
+      expect(r.disciplineScore).toBe(50)
+    })
   })
 })

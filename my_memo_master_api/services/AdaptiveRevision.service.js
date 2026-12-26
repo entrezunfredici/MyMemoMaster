@@ -569,28 +569,33 @@ class AdaptiveRevisionService {
 
   // Traduit les étapes déjà jouées en drapeaux de quotas et de refus pour le moteur.
   async _buildHistory(run, steps) {
-    const ordered = [...steps].sort((a, b) => a.sequence - b.sequence)
+    // CHOIX: une étape interrompue par une pause est ignorée, comme si elle n'avait pas encore été proposée
+    // RAISON: elle n'est ni faite ni refusée ; la compter épuisait son quota et la reprise passait à l'activité suivante
+    const ordered = steps.filter((s) => s.status !== STEP_STATUS.INTERRUPTED).sort((a, b) => a.sequence - b.sequence)
     const ofType = (types, statuses) =>
       ordered.filter((s) => types.includes(s.activityType) && (!statuses || statuses.includes(s.status)))
     const attemptsData = run.id
       ? await leitnerAttemptService.getRunAttempts(run.id, run.userId)
       : { firstAttempts: [], attemptedCardIds: [] }
 
-    const started = [STEP_STATUS.IN_PROGRESS, STEP_STATUS.COMPLETED, STEP_STATUS.SKIPPED, STEP_STATUS.INTERRUPTED]
+    const started = [STEP_STATUS.IN_PROGRESS, STEP_STATUS.COMPLETED, STEP_STATUS.SKIPPED]
     const last = ordered[ordered.length - 1]
     const lastLeitner = ofType([ACTIVITY.LEITNER], [STEP_STATUS.COMPLETED]).pop()
 
     return {
       paused: run.status === RUN_STATUS.PAUSED,
       abandoned: run.status === RUN_STATUS.ABANDONED,
-      hasStartedActivity: ordered.some((s) => s.activityType !== ACTIVITY.SUMMARY && started.includes(s.status)),
+      // Des cartes déjà répondues dans un bloc interrompu restent un travail commencé.
+      hasStartedActivity:
+        attemptsData.attemptedCardIds.length > 0 ||
+        ordered.some((s) => s.activityType !== ACTIVITY.SUMMARY && started.includes(s.status)),
       // Un résultat n'est « nouveau » que tant qu'aucune étape n'a été proposée après lui.
       hasNewPracticeResult: Boolean(last && last.status === STEP_STATUS.COMPLETED && PRACTICE_ACTIVITIES.includes(last.activityType)),
       remediationCount: ofType([ACTIVITY.REMEDIATION], [STEP_STATUS.IN_PROGRESS, STEP_STATUS.COMPLETED, STEP_STATUS.SKIPPED]).length,
       declinedRemediation: ofType([ACTIVITY.REMEDIATION], [STEP_STATUS.SKIPPED]).length > 0,
       remediationDone: ofType([ACTIVITY.REMEDIATION], [STEP_STATUS.COMPLETED]).length > 0,
       targetedRecallResolved:
-        ofType([ACTIVITY.TARGETED_RECALL], [STEP_STATUS.COMPLETED, STEP_STATUS.SKIPPED, STEP_STATUS.FAILED, STEP_STATUS.INTERRUPTED]).length > 0,
+        ofType([ACTIVITY.TARGETED_RECALL], [STEP_STATUS.COMPLETED, STEP_STATUS.SKIPPED, STEP_STATUS.FAILED]).length > 0,
       declinedLeitner: ofType([ACTIVITY.LEITNER], [STEP_STATUS.SKIPPED]).length > 0,
       declinedExercise: ofType([ACTIVITY.EXERCISE], [STEP_STATUS.SKIPPED]).length > 0,
       declinedMindMap: ofType([ACTIVITY.MINDMAP], [STEP_STATUS.SKIPPED]).length > 0,

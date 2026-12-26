@@ -27,10 +27,14 @@
           <p class="detail-modal__info">
             {{ formatSessionDate(event.session) }}
           </p>
+          <p v-if="event.session.isDone" class="detail-modal__info"><strong>✓ Séance terminée</strong></p>
           <p v-if="event.session.leitnerSystem" class="detail-modal__info">
             Système de Leitner lié : <strong>{{ event.session.leitnerSystem.name }}</strong>
           </p>
           <p v-else class="detail-modal__info">Aucun système de Leitner lié.</p>
+          <p v-if="event.session.test" class="detail-modal__info">
+            Série d’exercices liée : <strong>{{ event.session.test.name }}</strong>
+          </p>
           <!-- Parcours de révision adaptative : le serveur choisit les activités. Les outils restent accessibles directement. -->
           <div class="detail-modal__actions">
             <button
@@ -51,6 +55,10 @@
               Lancer la session
             </button>
           </div>
+          <div class="detail-modal__actions">
+            <button type="button" class="btn-cancel" @click="$emit('edit', event.session)">Modifier</button>
+            <button type="button" class="btn-cancel" @click="$emit('delete', event.session)">Supprimer</button>
+          </div>
         </div>
 
         <!-- Rappels (échéance et séance de révision uniquement) -->
@@ -67,7 +75,8 @@
 </template>
 
 <script setup>
-// Fiche d'un événement du calendrier : type, séance de révision (horaires, système, lancement), rappels.
+// Fiche d'un événement du calendrier : type, séance de révision (horaires, système, lancement,
+// modification et suppression, confiées à la page), rappels.
 // Rendue dans `.calendar-page` : ses classes viennent de calendar.css.
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -80,7 +89,7 @@ defineProps({
   // Événement affiché (voir useCalendar) ; null = fenêtre fermée
   event: { type: Object, default: null },
 })
-defineEmits(['close'])
+defineEmits(['close', 'edit', 'delete'])
 
 const router = useRouter()
 const { canGuide, label, launch, loadOpenRuns } = useStartGuidedRevision()

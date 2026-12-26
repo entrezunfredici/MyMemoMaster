@@ -170,7 +170,7 @@ const remainingWork = computed(() => remainingWorkMessage(store.run?.requirement
 const activeTime = computed(() => formatDuration(summary.value?.effort.activeSeconds) || 'moins d’une minute')
 const skippedLabels = computed(() => (summary.value?.skippedActivities ?? []).map(activityLabel).join(', '))
 // La maîtrise M ne compte que les cartes des boîtes 4 et 5 : elle bouge par paliers. On l'explique, et on
-// montre à côté la progression réelle (cartes montées d'une boîte / retombées en boîte 1).
+// montre à côté la progression réelle (cartes montées d'une boîte / ratées, donc en boîte 1 — où elles pouvaient déjà être).
 const masteryLine = computed(() => {
   const mastery = summary.value?.mastery
   if (!mastery || mastery.after === null || mastery.after === undefined) return ''
@@ -187,7 +187,7 @@ const progressLine = computed(() => {
   if (advanced + reset === 0) return ''
   const parts = []
   if (advanced > 0) parts.push(`${advanced} carte(s) montée(s) d’une boîte`)
-  if (reset > 0) parts.push(`${reset} retombée(s) en boîte 1`)
+  if (reset > 0) parts.push(`${reset} à revoir en boîte 1`)
   const stable = mastery.before === mastery.after && advanced > 0
   return `${parts.join(', ')}${stable ? ' : la maîtrise n’évolue qu’une fois les cartes arrivées en boîte 4 ou 5' : ''}.`
 })

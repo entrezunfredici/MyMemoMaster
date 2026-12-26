@@ -235,7 +235,7 @@ describe('GuidedRevisionPage', () => {
       )
       expect(wrapper.find('[data-testid="guided-mastery"]').text()).toContain('0 % → 0 %')
       expect(wrapper.find('[data-testid="guided-progress"]').text()).toBe(
-        '4 carte(s) montée(s) d’une boîte, 2 retombée(s) en boîte 1 : la maîtrise n’évolue qu’une fois les cartes arrivées en boîte 4 ou 5.'
+        '4 carte(s) montée(s) d’une boîte, 2 à revoir en boîte 1 : la maîtrise n’évolue qu’une fois les cartes arrivées en boîte 4 ou 5.'
       )
     })
 

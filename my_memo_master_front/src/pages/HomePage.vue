@@ -64,7 +64,7 @@ function replayInterfaceTour() {
 
 const menuItems = [
   { label: 'Mindmaps', to: '/mindmaps' },
-  { label: 'Systemes de Leitner', to: '/flashcards' },
+  { label: 'Systèmes de Leitner', to: '/flashcards' },
   { label: 'Exercices', to: '/exercises' },
   { label: 'Calendrier', to: '/calendar' },
 ]

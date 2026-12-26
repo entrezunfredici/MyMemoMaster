@@ -159,6 +159,9 @@ describe('getPriorities', () => {
 
     const result = await planningService.getPriorities(1)
 
+    // Les séances déjà faites sont écartées, aujourd'hui comme à venir.
+    for (const [query] of mockRevisionSession.findAll.mock.calls.slice(-2)) expect(query.where.isDone).toBe(false)
+
     expect(result.upcoming.find((i) => i.type === 'revision_session')).toBeDefined()
     expect(result.upcoming[0].daysUntil).toBe(1)
   })

@@ -13,7 +13,7 @@
     </div>
 
     <div v-if="!parsed.ok" class="mmgraph__empty" @dblclick.stop="store.openInterpreter()">
-      <span v-if="parsed.empty">Double-clic pour saisir y = f(x)…</span>
+      <span v-if="parsed.empty">{{ readonly ? 'Aucune fonction' : 'Double-clic pour saisir y = f(x)…' }}</span>
       <span v-else class="mmgraph__error" :title="parsed.error">⚠ {{ parsed.error }}</span>
     </div>
 
@@ -75,7 +75,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, inject, ref } from 'vue';
+import { MINDMAP_READONLY_KEY } from '@/composables/useMindMapNodeEditing';
 import { useMindMapBuilderStore } from '@/stores/mindmapBuilder';
 import { mindmapColors } from '@/helpers/themeColors';
 import { renderMathMultiline } from '@/components/interpreter/interpreter.js';
@@ -90,6 +91,8 @@ import {
   paramRange,
   DEFAULT_VIEW,
 } from '@/helpers/mindmap/mindmapGraph';
+
+const readonly = inject(MINDMAP_READONLY_KEY, false);
 
 const props = defineProps({
   node: { type: Object, required: true },

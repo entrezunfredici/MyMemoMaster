@@ -19,9 +19,9 @@ const node = {
   layout: { x: 0, y: 0 }, collapsed: false, meta: { isSubject: false, parentId: null },
 }
 
-const mountNode = (readonly) =>
+const mountNode = (readonly, overrides = {}) =>
   mount(MindMapNode, {
-    props: { node },
+    props: { node: { ...node, ...overrides } },
     attachTo: document.body,
     global: {
       plugins: [createTestingPinia({ createSpy: vi.fn, stubActions: true })],
@@ -33,6 +33,11 @@ describe('MindMapNode — lecture seule (page de partage public)', () => {
   it('masque le bouton « ajouter un enfant » en lecture seule', () => {
     expect(mountNode(true).find('.mindmap-node__add').exists()).toBe(false)
     expect(mountNode(false).find('.mindmap-node__add').exists()).toBe(true)
+  })
+
+  it.each(['text', 'formula'])("nœud %s vide : l'invite « Double-clic… » n'apparaît qu'en édition", (type) => {
+    expect(mountNode(true, { type, content: '' }).text()).not.toContain('Double-clic')
+    expect(mountNode(false, { type, content: '' }).text()).toContain('Double-clic')
   })
 
   it("le double-clic sur le titre n'ouvre pas l'édition en lecture seule", async () => {

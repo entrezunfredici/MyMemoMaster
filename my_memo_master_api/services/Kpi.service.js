@@ -335,7 +335,10 @@ class KpiService {
     const completedThisWeek = thisWeek.filter((s) => s.isDone).length
 
     const thirtyAgo = today.subtract(30, 'day').format('YYYY-MM-DD')
-    const last30 = sessions.filter((s) => s.date >= thirtyAgo)
+    // CHOIX: une séance non faite ne compte qu'une fois son jour passé ; une séance faite compte toujours
+    // RAISON: planifier pour aujourd'hui ou plus tard ne doit pas faire baisser le score
+    const todayStr = today.format('YYYY-MM-DD')
+    const last30 = sessions.filter((s) => s.date >= thirtyAgo && (s.isDone || s.date < todayStr))
     const completedLast30 = last30.filter((s) => s.isDone)
     const disciplineScore = last30.length > 0 ? Math.round((completedLast30.length / last30.length) * 100) : 0
 

@@ -47,12 +47,12 @@ describe('HomePage', () => {
   describe('menu principal', () => {
     it('propose les 4 entrées dans l’ordre', () => {
       const labels = mountPage().wrapper.findAll('.home_menu button').map((b) => b.text())
-      expect(labels).toEqual(['Mindmaps', 'Systemes de Leitner', 'Exercices', 'Calendrier'])
+      expect(labels).toEqual(['Mindmaps', 'Systèmes de Leitner', 'Exercices', 'Calendrier'])
     })
 
     it.each([
       ['Mindmaps', '/mindmaps'],
-      ['Systemes de Leitner', '/flashcards'],
+      ['Systèmes de Leitner', '/flashcards'],
       ['Exercices', '/exercises'],
       ['Calendrier', '/calendar'],
     ])('« %s » navigue vers %s', async (label, path) => {

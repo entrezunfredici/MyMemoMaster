@@ -29,11 +29,12 @@ const state = (extra = {}) => ({
   deadlines: { deadlines: [{ id: 2, name: 'Devoir physique', dueDate: '2026-06-09', dueTime: '18:30:00' }] },
   revisionSessions: {
     sessions: [
-      { id: 3, name: 'Révision chimie', date: '2026-06-09', startTime: '09:00:00', endTime: '10:30:00', leitnerSystem: { idSystem: 7, name: 'Chimie' } },
+      { id: 3, name: 'Révision chimie', date: '2026-06-09', startTime: '09:00:00', endTime: '10:30:00', leitnerSystem: { idSystem: 7, name: 'Chimie' }, test: { testId: 5, name: 'Série chimie' } },
       { id: 4, name: 'Révision libre', date: '2026-06-20' },
     ],
   },
   leitnerSystems: { systems: [{ idSystem: 7, name: 'Chimie' }, { idSystem: 8, name: 'Maths' }] },
+  tests: { tests: [{ testId: 5, name: 'Série chimie' }, { testId: 6, name: 'Série maths' }] },
   planning: {
     priorities: {
       overdue: [{ id: 'o1', type: 'deadline', name: 'Rendu en retard', daysOverdue: 2 }],
@@ -90,7 +91,7 @@ describe('CalendarPage', () => {
       expect(dayCell(15).classes()).toContain('today')
       const cell9 = dayCell(9)
       expect(cell9.findAll('.event-pill').map((p) => p.text())).toEqual(['Cours de maths', 'Devoir physique'])
-      expect(cell9.find('.more-badge').text()).toBe('+1 autres')
+      expect(cell9.find('.more-badge').text()).toBe('+1 autre')
       expect(dayCell(20).findAll('.event-pill')).toHaveLength(1)
       expect(dayCell(3).findAll('.event-pill')).toHaveLength(0)
     })
@@ -230,6 +231,7 @@ describe('CalendarPage', () => {
       expect(modal.find('.detail-modal__title').text()).toBe('Révision chimie')
       expect(modal.text()).toContain('9 Juin 2026 · 09:00 – 10:30')
       expect(modal.text()).toContain('Système de Leitner lié : Chimie')
+      expect(modal.text()).toContain('Série d’exercices liée : Série chimie')
       await modal.findAll('button').find((b) => b.text() === 'Lancer la session').trigger('click')
       expect(mockPush).toHaveBeenCalledWith({ name: 'flashcardssession', params: { systemId: 7 } })
       expect(wrapper.find('.reminder-stub').text()).toBe('revision_session#3')
@@ -241,7 +243,81 @@ describe('CalendarPage', () => {
       await dayCell(20).trigger('click')
       await panel().find('.ev-card').trigger('click')
       expect(wrapper.text()).toContain('Aucun système de Leitner lié.')
+      expect(wrapper.text()).not.toContain('Série d’exercices liée')
       expect(wrapper.text()).not.toContain('Lancer la session')
+    })
+
+    const button = (root, text) => root.findAll('button').find((b) => b.text() === text)
+
+    it('séance terminée : signalée dans la grille, le panneau et la fiche', async () => {
+      const done = { id: 9, name: 'Séance faite', date: '2026-06-20', isDone: true, idSystem: 7, startTime: '09:00:00', endTime: '10:00:00', leitnerSystem: { idSystem: 7, name: 'Chimie' } }
+      mountPage(state({ revisionSessions: { sessions: [done] } }))
+      await flushPromises()
+      expect(dayCell(20).find('.event-pill').text()).toBe('✓ Séance faite')
+      await dayCell(20).trigger('click')
+      expect(panel().find('.ev-meta').text()).toBe('Terminée · 09:00 – 10:00 · Chimie')
+      await panel().find('.ev-card').trigger('click')
+      const modal = wrapper.find('[role="dialog"]')
+      expect(modal.text()).toContain('Séance terminée')
+      expect(button(modal, 'Supprimer')).toBeDefined()
+    })
+
+    it('Modifier : formulaire prérempli, envoi de tous les champs (valeurs vidées à null), puis rechargement', async () => {
+      const session = { id: 9, name: 'Chimie 1', date: '2026-06-20', startTime: '09:00:00', endTime: '10:00:00', description: 'Notes', idSystem: 7, idTest: 5 }
+      mountPage(state({ revisionSessions: { sessions: [session] } }))
+      await flushPromises()
+      const revisions = useRevisionSessionStore()
+      revisions.updateSession.mockResolvedValue(true)
+      await dayCell(20).trigger('click')
+      await panel().find('.ev-card').trigger('click')
+      await button(wrapper.find('[role="dialog"]'), 'Modifier').trigger('click')
+      expect(wrapper.find('#create-session-title').text()).toBe('Modifier la séance')
+      expect(wrapper.find('input[aria-label="Heure de début"]').element.value).toBe('09:00')
+      expect(wrapper.find('#create-session-test').element.value).toBe('5')
+      await wrapper.find('#create-session-system').findAll('option')[0].setSelected()
+      await wrapper.find('textarea').setValue('')
+      await wrapper.find('input[aria-label="Heure de fin"]').setValue('11:00')
+      await wrapper.find('form.create-form').trigger('submit')
+      await flushPromises()
+      expect(revisions.updateSession).toHaveBeenCalledWith(9, {
+        name: 'Chimie 1', date: '2026-06-20', startTime: '09:00', endTime: '11:00', description: null, idSystem: null, idTest: 5,
+      })
+      expect(revisions.createSession).not.toHaveBeenCalled()
+      expect(wrapper.find('form.create-form').exists()).toBe(false)
+      expect(revisions.fetchSessions).toHaveBeenCalledTimes(2)
+      // « + » après une modification repart sur une création vide
+      await wrapper.find('.add-btn').trigger('click')
+      expect(wrapper.find('#create-session-title').text()).toBe('Nouvelle séance')
+      expect(wrapper.find('input[aria-label="Nom de la séance"]').element.value).toBe('')
+    })
+
+    it('modification refusée (créneau occupé) : la fenêtre reste ouverte', async () => {
+      mountPage()
+      await flushPromises()
+      useRevisionSessionStore().updateSession.mockResolvedValue(false)
+      await openCard(2)
+      await button(wrapper.find('[role="dialog"]'), 'Modifier').trigger('click')
+      await wrapper.find('form.create-form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.find('form.create-form').exists()).toBe(true)
+    })
+
+    it('Supprimer : rien sans confirmation, puis suppression et rechargement', async () => {
+      mountPage()
+      await flushPromises()
+      const revisions = useRevisionSessionStore()
+      revisions.deleteSession.mockResolvedValue(true)
+      await openCard(2)
+      await button(wrapper.find('[role="dialog"]'), 'Supprimer').trigger('click')
+      expect(wrapper.text()).toContain('La séance « Révision chimie » sera retirée du calendrier.')
+      await button(wrapper, 'Annuler').trigger('click')
+      expect(revisions.deleteSession).not.toHaveBeenCalled()
+      await panel().findAll('.ev-card')[2].trigger('click')
+      await button(wrapper.find('[role="dialog"]'), 'Supprimer').trigger('click')
+      await button(wrapper, 'Confirmer').trigger('click')
+      await flushPromises()
+      expect(revisions.deleteSession).toHaveBeenCalledWith(3)
+      expect(revisions.fetchSessions).toHaveBeenCalledTimes(2)
     })
 
     it('échéance : rappels de type « deadline »', async () => {
@@ -319,10 +395,11 @@ describe('CalendarPage', () => {
       await wrapper.find('input[aria-label="Heure de début"]').setValue('09:00')
       await wrapper.find('input[aria-label="Heure de fin"]').setValue('10:00')
       await wrapper.find('#create-session-system').setValue(7)
+      await wrapper.find('#create-session-test').setValue(5)
       await wrapper.find('textarea').setValue('Notes')
       await submitForm()
       expect(revisions.createSession).toHaveBeenCalledWith({
-        name: 'Ma séance', date: '2026-06-09', startTime: '09:00', endTime: '10:00', description: 'Notes', idSystem: 7,
+        name: 'Ma séance', date: '2026-06-09', startTime: '09:00', endTime: '10:00', description: 'Notes', idSystem: 7, idTest: 5,
       })
       expect(useGuidedTourStore().recordLinks).toHaveBeenCalledWith({ revisionSessionId: 42 })
       expect(wrapper.find('form.create-form').exists()).toBe(false)
@@ -330,7 +407,18 @@ describe('CalendarPage', () => {
       expect(usePlanningStore().fetchPriorities).toHaveBeenCalledTimes(2)
     })
 
-    it('sans description ni système : ces champs ne sont pas envoyés', async () => {
+    it('séance d’exercices seule : le nom de la série préremplit la séance, seul idTest est envoyé', async () => {
+      mountPage()
+      await flushPromises()
+      const revisions = useRevisionSessionStore()
+      revisions.createSession.mockResolvedValue(true)
+      await wrapper.find('.add-btn').trigger('click')
+      await wrapper.find('#create-session-test').setValue(6)
+      await submitForm()
+      expect(revisions.createSession).toHaveBeenCalledWith({ name: 'Série maths', date: '', startTime: '', endTime: '', idTest: 6 })
+    })
+
+    it('sans description, système ni exercice : ces champs ne sont pas envoyés', async () => {
       mountPage()
       await flushPromises()
       const revisions = useRevisionSessionStore()
@@ -350,11 +438,12 @@ describe('CalendarPage', () => {
       expect(wrapper.find('form.create-form').exists()).toBe(true)
     })
 
-    it('parcours guidé actif : le système créé à l’étape 2 est présélectionné avec son nom', async () => {
-      mountPage(state({ guidedTour: { active: true, links: { leitnerSystemId: 7 } } }))
+    it('parcours guidé actif : le système et la série créés aux étapes 2 et 3 sont présélectionnés', async () => {
+      mountPage(state({ guidedTour: { active: true, links: { leitnerSystemId: 7, testId: 5 } } }))
       await flushPromises()
       await wrapper.find('.add-btn').trigger('click')
       expect(wrapper.find('#create-session-system').element.value).toBe('7')
+      expect(wrapper.find('#create-session-test').element.value).toBe('5')
       expect(wrapper.find('input[aria-label="Nom de la séance"]').element.value).toBe('Chimie')
     })
 

@@ -72,7 +72,10 @@ async function slotRequirements(run, steps, current = null) {
   const answered = new Set(attemptedCardIds)
   const cardsAnswered = [...requiredCards].filter((id) => answered.has(id)).length
 
-  const exercises = required.filter((st) => st.activityType === ACTIVITY.EXERCISE)
+  // Un exercice interrompu par une pause puis reproposé à la reprise n'est exigé qu'une fois (sa dernière étape).
+  const exercises = required
+    .filter((st) => st.activityType === ACTIVITY.EXERCISE)
+    .filter((st, _, all) => st.status !== STEP_STATUS.INTERRUPTED || !all.some((other) => other.sequence > st.sequence))
   const exercisesDone = exercises.filter((st) => st.status === STEP_STATUS.COMPLETED).length
 
   const workDone = await hasWorkDone(run, rows)

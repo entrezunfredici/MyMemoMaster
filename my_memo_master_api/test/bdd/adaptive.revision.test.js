@@ -450,6 +450,61 @@ describe('Parcours de révision adaptative (base réelle)', () => {
       expect(resumed.nextActivity.stepId).toBe(started.nextActivity.stepId)
     })
 
+    it('resumeRun - carte mentale en cours, même mise en pause deux fois - reproposée puis suite normale', async () => {
+      const session = await createSession()
+      let view = await service.startRun(userA.userId, { revisionSessionId: session.id, chapterIsNew: true })
+      const send = (event) => service.applyStepEvent(view.runId, view.nextActivity.stepId, userA.userId, { event })
+      for (let i = 0; i < 2; i += 1) {
+        await send('start')
+        await service.pauseRun(view.runId, userA.userId)
+        view = await service.resumeRun(view.runId, userA.userId)
+        expect(view.nextActivity).toMatchObject({ type: 'MINDMAP', reasonCode: 'INITIAL_LEARNING', status: 'offered' })
+      }
+      await send('start')
+      view = await send('complete')
+      expect(view.nextActivity.type).toBe('LEITNER')
+      const summary = await service.getSummary(view.runId, userA.userId)
+      expect(summary.effort.completedActivities).toBe(1)
+    })
+
+    it('resumeRun - exercice en cours - reproposé, exigé une seule fois, créneau validé à la clôture', async () => {
+      const session = await createSession({ idSystem: null, idTest: exerciseTest.testId })
+      let view = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      await service.applyStepEvent(view.runId, view.nextActivity.stepId, userA.userId, { event: 'start' })
+      await service.pauseRun(view.runId, userA.userId)
+      view = await service.resumeRun(view.runId, userA.userId)
+      expect(view.nextActivity).toMatchObject({ type: 'EXERCISE', resourceId: exerciseTest.testId })
+
+      const stepId = view.nextActivity.stepId
+      await service.applyStepEvent(view.runId, stepId, userA.userId, { event: 'start' })
+      const result = await TestResult.create({ testId: exerciseTest.testId, userId: userA.userId, score: 9, total: 10, completedAt: at(10) })
+      await service.applyStepEvent(view.runId, stepId, userA.userId, { event: 'complete', resultReference: result.resultId })
+      const finished = await service.finishRun(view.runId, userA.userId)
+      expect(finished).toMatchObject({ outcome: 'completed', slotValidated: true })
+      expect(finished.requirements).toMatchObject({ exercisesRequired: 1, exercisesDone: 1 })
+    })
+
+    it('séance liée à un système et à une série - l\'exercice est proposé après les cartes', async () => {
+      const session = await createSession({ idTest: exerciseTest.testId })
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      expect(started.nextActivity.type).toBe('LEITNER')
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
+      await answer(started.runId, [true, true, true, true, true, true])
+      const view = await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'complete' })
+      expect(view.nextActivity).toMatchObject({ type: 'EXERCISE', resourceId: exerciseTest.testId })
+    })
+
+    it('resumeRun - bloc Leitner interrompu - ne repropose que les cartes sans réponse', async () => {
+      const session = await createSession()
+      const started = await service.startRun(userA.userId, { revisionSessionId: session.id })
+      await service.applyStepEvent(started.runId, started.nextActivity.stepId, userA.userId, { event: 'start' })
+      await answer(started.runId, [true, true])
+      await service.pauseRun(started.runId, userA.userId)
+      const resumed = await service.resumeRun(started.runId, userA.userId)
+      expect(resumed.nextActivity.type).toBe('LEITNER')
+      expect(resumed.nextActivity.parameters.cardIds).toEqual(cards.slice(2).map((c) => c.idCard))
+    })
+
     it('resumeRun - carte mentale supprimée pendant la pause - activité invalidée et décision refaite', async () => {
       const session = await createSession()
       const started = await service.startRun(userA.userId, { revisionSessionId: session.id, chapterIsNew: true })

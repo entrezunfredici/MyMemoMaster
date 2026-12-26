@@ -231,9 +231,10 @@ class PlanningService {
       logger.warn(`Planning.getPriorities: échéances inaccessibles pour userId=${userId}: ${err?.message}`)
     }
 
+    // Une séance déjà faite n'est plus une tâche : elle ne figure ni aujourd'hui, ni à venir.
     // ── Sessions de révision aujourd'hui ──────────────────────────────────────
     const todaySessions = await RevisionSession.findAll({
-      where: { userId, date: todayStr },
+      where: { userId, date: todayStr, isDone: false },
       order: [['startTime', 'ASC']]
     })
     todaySessions.forEach((s) => {
@@ -242,7 +243,7 @@ class PlanningService {
 
     // ── Sessions à venir (J+1 à J+7) ─────────────────────────────────────────
     const upcomingSessions = await RevisionSession.findAll({
-      where: { userId, date: { [Op.between]: [tomorrowStr, in7DaysStr] } },
+      where: { userId, date: { [Op.between]: [tomorrowStr, in7DaysStr] }, isDone: false },
       order: [['date', 'ASC'], ['startTime', 'ASC']]
     })
     upcomingSessions.forEach((s) => {

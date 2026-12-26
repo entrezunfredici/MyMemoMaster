@@ -12,7 +12,7 @@
         <div class="detail-modal__header">
           <div class="detail-modal__meta">
             <span class="detail-modal__badge detail-modal__badge--revision">Révision</span>
-            <h3 id="create-session-title" class="detail-modal__title">Nouvelle séance</h3>
+            <h3 id="create-session-title" class="detail-modal__title">{{ session ? 'Modifier la séance' : 'Nouvelle séance' }}</h3>
           </div>
           <button type="button" class="detail-modal__close" aria-label="Fermer" @click="$emit('close')">
             <XMarkIcon class="size-5" />
@@ -54,6 +54,16 @@
           </div>
 
           <div class="create-form__field">
+            <label for="create-session-test">Série d’exercices liée</label>
+            <select id="create-session-test" v-model="form.idTest" @change="onTestChange">
+              <option :value="null">Aucune</option>
+              <option v-for="test in testStore.tests" :key="test.testId" :value="test.testId">
+                {{ test.name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="create-form__field">
             <label>Description</label>
             <textarea aria-label="Notes optionnelles" v-model="form.description" placeholder="Notes optionnelles…" rows="2" maxlength="1000" />
           </div>
@@ -61,7 +71,7 @@
           <div class="create-form__actions">
             <button type="button" class="btn-cancel" @click="$emit('close')">Annuler</button>
             <button type="submit" class="btn-submit" :disabled="creating">
-              {{ creating ? 'Création…' : 'Créer la séance' }}
+              {{ submitLabel }}
             </button>
           </div>
         </form>
@@ -71,12 +81,13 @@
 </template>
 
 <script setup>
-// Fenêtre « Nouvelle séance » de révision : formulaire, création via l'API, parcours guidé.
+// Fenêtre de séance de révision : création (parcours guidé compris) ou, avec `session`, modification.
 // Rendue dans `.calendar-page` : ses classes viennent de calendar.css.
-import { ref, watch, onMounted } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { useRevisionSessionStore } from '@/stores/revisionSessions'
 import { useLeitnerSystemStore } from '@/stores/leitnerSystems'
+import { useTestStore } from '@/stores/tests'
 import { useGuidedTourStore } from '@/stores/guidedTour'
 import { toInputDate } from '@/helpers/calendar'
 
@@ -84,27 +95,51 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   // Jour sur lequel la séance est créée : { y, m, d } (mois à partir de 0), ou null (date à saisir)
   day: { type: Object, default: null },
+  // Séance à modifier, ou null pour une création
+  session: { type: Object, default: null },
 })
 const emit = defineEmits(['close', 'created'])
 
 const revisionStore = useRevisionSessionStore()
 const leitnerStore = useLeitnerSystemStore()
+const testStore = useTestStore()
 const guidedTourStore = useGuidedTourStore()
 
 const creating = ref(false)
-const form = ref({ name: '', date: '', startTime: '', endTime: '', description: '', idSystem: null })
+const submitLabel = computed(() => {
+  if (props.session) return creating.value ? 'Enregistrement…' : 'Enregistrer'
+  return creating.value ? 'Création…' : 'Créer la séance'
+})
+const form = ref({ name: '', date: '', startTime: '', endTime: '', description: '', idSystem: null, idTest: null })
 
-onMounted(() => leitnerStore.fetchSystems())
+onMounted(() => {
+  leitnerStore.fetchSystems()
+  testStore.fetchTests()
+})
 
 // À chaque ouverture, le formulaire repart d'un état neuf.
 watch(
   () => props.open,
   (isOpen) => {
     if (!isOpen) return
-    // Parcours guidé : le système de Leitner créé à l'étape 2 est pré-sélectionné
+    if (props.session) {
+      const s = props.session
+      form.value = {
+        idSystem: s.idSystem ?? null,
+        idTest: s.idTest ?? null,
+        name: s.name,
+        date: s.date,
+        startTime: (s.startTime || '').slice(0, 5),
+        endTime: (s.endTime || '').slice(0, 5),
+        description: s.description || '',
+      }
+      return
+    }
+    // Parcours guidé : le système de Leitner et la série d'exercices créés aux étapes 2 et 3 sont pré-sélectionnés
     const tourSystem = guidedTourStore.active ? guidedTourStore.links.leitnerSystemId : null
     form.value = {
       idSystem: tourSystem,
+      idTest: guidedTourStore.active ? guidedTourStore.links.testId ?? null : null,
       name: leitnerStore.systems.find((s) => s.idSystem === tourSystem)?.name || '',
       date: props.day ? toInputDate(props.day.y, props.day.m, props.day.d) : '',
       startTime: '',
@@ -120,7 +155,24 @@ function onSystemChange() {
   if (sys && !form.value.name.trim()) form.value.name = sys.name
 }
 
+// Même règle pour une séance d'exercices sans système de Leitner
+function onTestChange() {
+  const test = testStore.tests.find((t) => t.testId === form.value.idTest)
+  if (test && !form.value.name.trim()) form.value.name = test.name
+}
+
+// Tous les champs sont envoyés : une valeur vidée (système, série, description) doit être effacée côté serveur.
+async function saveChanges() {
+  creating.value = true
+  const ok = await revisionStore.updateSession(props.session.id, { ...form.value, description: form.value.description || null })
+  creating.value = false
+  if (!ok) return
+  emit('created')
+  emit('close')
+}
+
 async function submit() {
+  if (props.session) return saveChanges()
   creating.value = true
   const payload = {
     name: form.value.name,
@@ -129,6 +181,7 @@ async function submit() {
     endTime: form.value.endTime,
     ...(form.value.description ? { description: form.value.description } : {}),
     ...(form.value.idSystem ? { idSystem: form.value.idSystem } : {}),
+    ...(form.value.idTest ? { idTest: form.value.idTest } : {}),
   }
   const ok = await revisionStore.createSession(payload)
   creating.value = false

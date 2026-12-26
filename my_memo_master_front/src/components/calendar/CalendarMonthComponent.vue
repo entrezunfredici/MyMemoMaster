@@ -46,10 +46,10 @@
           class="event-pill"
           :class="`pill-${ev.color}`"
         >
-          {{ ev.label }}
+          {{ ev.done ? '✓ ' : '' }}{{ ev.label }}
         </div>
         <div v-if="getEvents(year, month, day).length > 2" class="more-badge">
-          +{{ getEvents(year, month, day).length - 2 }} autres
+          +{{ getEvents(year, month, day).length - 2 }} {{ getEvents(year, month, day).length > 3 ? 'autres' : 'autre' }}
         </div>
       </div>
 
@@ -108,7 +108,8 @@ const dayLabel = (day) => {
 
 .month-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  /* minmax(0, …) : avec 1fr seul, un titre long élargit sa colonne au lieu d'être tronqué */
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   border: 0.5px solid var(--slate-200);
   border-radius: 12px;
   overflow: hidden;

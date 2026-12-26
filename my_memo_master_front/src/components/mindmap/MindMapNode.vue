@@ -40,7 +40,7 @@
         >
           <!-- Rendu KaTeX (HTML produit par la bibliothèque) ; le texte d'invite est un vrai élément -->
           <span v-if="formulaHtml" v-html="formulaHtml" />
-          <span v-else class="mindmap-node__placeholder">Double-clic pour saisir…</span>
+          <span v-else-if="!readonly" class="mindmap-node__placeholder">Double-clic pour saisir…</span>
         </div>
         <!-- Grandeur (rôle principal) : rendue par la ligne de grandeur ci-dessous -->
         <template v-else-if="isQuantityNode" />

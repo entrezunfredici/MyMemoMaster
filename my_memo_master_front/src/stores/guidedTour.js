@@ -57,7 +57,7 @@ export const GUIDED_TOUR_STEPS = [
     key: 'planning',
     route: 'calendar',
     label: 'Planifiez vos révisions',
-    hint: 'Cliquez sur « + » ou sur un jour du calendrier : votre système de Leitner est pré-sélectionné pour lier la séance.',
+    hint: 'Cliquez sur « + » ou sur un jour du calendrier : votre système de Leitner et vos exercices sont pré-sélectionnés pour lier la séance.',
     linkKey: 'revisionSessionId'
   }
 ]

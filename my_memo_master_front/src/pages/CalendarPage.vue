@@ -55,15 +55,16 @@
 
     <CalendarAgenda :loading="loading" />
 
-    <CalendarCreateModal :open="showCreate" :day="createDay" @close="showCreate = false" @created="refreshSessions" />
+    <CalendarCreateModal :open="showCreate" :day="createDay" :session="editedSession" @close="showCreate = false" @created="refreshSessions" />
     <CalendarProposalModal :open="showProposals" @close="showProposals = false" @created="refreshSessions" />
-    <CalendarEventModal :event="selectedEvent" @close="selectedEvent = null" />
+    <CalendarEventModal :event="selectedEvent" @close="selectedEvent = null" @edit="openEdit" @delete="askDelete" />
+    <ConfirmActionModal :modal="confirmModal" @cancel="closeConfirmModal" @confirm="runConfirmedAction" />
   </div>
 </template>
 
 <script setup>
 // Page Calendrier : vues année / mois, panneau du jour sélectionné, agenda latéral et fenêtres de
-// création de séance et de détail d'un événement. L'état et les données sont dans useCalendar.
+// création / modification de séance et de détail d'un événement. L'état et les données sont dans useCalendar.
 import { ref, onMounted } from 'vue'
 import { useCalendar } from '@/composables/useCalendar'
 import CalendarYearView from '@/components/calendar/CalendarYearComponent.vue'
@@ -73,6 +74,9 @@ import CalendarAgenda from '@/components/calendar/CalendarAgendaComponent.vue'
 import CalendarCreateModal from '@/components/calendar/CalendarCreateModalComponent.vue'
 import CalendarEventModal from '@/components/calendar/CalendarEventModalComponent.vue'
 import CalendarProposalModal from '@/components/calendar/CalendarProposalModalComponent.vue'
+import ConfirmActionModal from '@/components/ConfirmActionModal.vue'
+import { provideConfirmAction } from '@/composables/useConfirmAction'
+import { useRevisionSessionStore } from '@/stores/revisionSessions'
 import '@/components/calendar/calendar.css'
 
 const {
@@ -101,11 +105,33 @@ const selectedEvent = ref(null) // événement dont la fiche est ouverte
 const showCreate = ref(false)
 const showProposals = ref(false)
 const createDay = ref(null) // jour proposé pour la nouvelle séance ({ y, m, d }) ou null
+const editedSession = ref(null) // séance en cours de modification, null pour une création
+
+const revisionStore = useRevisionSessionStore()
+const { confirmModal, askConfirm, closeConfirmModal, runConfirmedAction } = provideConfirmAction()
 
 // Depuis le bouton « + » (aucun jour) ou depuis le panneau d'un jour.
 function openCreate(day = null) {
   createDay.value = day
+  editedSession.value = null
   showCreate.value = true
+}
+
+function openEdit(session) {
+  selectedEvent.value = null
+  editedSession.value = session
+  showCreate.value = true
+}
+
+function askDelete(session) {
+  selectedEvent.value = null
+  askConfirm(
+    'Supprimer la séance',
+    `La séance « ${session.name} » sera retirée du calendrier. Les cartes, les exercices et les résultats sont conservés.`,
+    async () => {
+      if (await revisionStore.deleteSession(session.id)) refreshSessions()
+    }
+  )
 }
 
 onMounted(load)

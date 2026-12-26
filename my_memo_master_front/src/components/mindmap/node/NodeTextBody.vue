@@ -19,17 +19,17 @@
   >
     <!-- Texte de l'utilisateur : interpolation Vue (échappée), jamais du HTML -->
     <template v-if="displayContent">{{ displayContent }}</template>
-    <span v-else class="mindmap-node__placeholder">Double-clic pour ajouter…</span>
+    <span v-else-if="!readonly" class="mindmap-node__placeholder">Double-clic pour ajouter…</span>
   </div>
 </template>
 
 <script setup>
 // Corps de texte d'un item de carte, modifiable en place (double-clic). Entrée ajoute une ligne (champ sur
 // plusieurs lignes) ; Ctrl/Cmd + Entrée valide, comme un clic à côté. Extrait de MindMapNode.vue.
-import { computed, ref, nextTick } from 'vue';
+import { computed, inject, ref, nextTick } from 'vue';
 import { themeHex } from '@/helpers/themeColors';
 import { useMindMapBuilderStore } from '@/stores/mindmapBuilder';
-import { useNodeEditing } from '@/composables/useMindMapNodeEditing';
+import { useNodeEditing, MINDMAP_READONLY_KEY } from '@/composables/useMindMapNodeEditing';
 
 // Couleur de corps de texte par défaut d'un item (lue dans base.css : --blue-100).
 const BODY_TEXT = themeHex('--blue-100');
@@ -40,6 +40,8 @@ const props = defineProps({
 
 const store = useMindMapBuilderStore();
 const editingField = useNodeEditing();
+// En lecture seule, un corps vide n'invite pas à le remplir
+const readonly = inject(MINDMAP_READONLY_KEY, false);
 
 const localContent = ref('');
 const contentInputRef = ref(null);

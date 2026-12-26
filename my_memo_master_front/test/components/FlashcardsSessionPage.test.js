@@ -255,7 +255,7 @@ describe('FlashcardsSessionPage', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Session terminée')
-    expect(wrapper.text()).toContain('1 cartes')
+    expect(wrapper.text()).toContain('révisé 1 carte.')
   })
 
   it('score de 100 % — affiche "Excellent"', async () => {

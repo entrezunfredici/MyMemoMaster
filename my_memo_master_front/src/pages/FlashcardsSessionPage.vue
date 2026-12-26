@@ -136,7 +136,7 @@
 
         <div v-else class="text-center py-10">
           <h3 class="text-2xl font-bold text-primary mb-4">Session terminée !</h3>
-          <p class="mb-2">Vous avez révisé {{ cardStore.dueCards.length }} cartes.</p>
+          <p class="mb-2">Vous avez révisé {{ cardStore.dueCards.length }} {{ cardStore.dueCards.length > 1 ? 'cartes' : 'carte' }}.</p>
           <p v-if="averageScorePercent !== null" class="mb-6" data-testid="average-score">
             Score moyen : <strong>{{ averageScorePercent }}%</strong> ·
             {{ cardStore.dueCards.length - errors.length }} réussie(s), {{ errors.length }} à revoir
